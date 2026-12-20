@@ -6,6 +6,7 @@ import { makeTriviaQuiz } from './trivia-session.js';
 import { makePumpkin, PUMPKIN_RADIUS } from './pumpkin-model.js';
 import { CHAGALL_POEM } from './attic-poems.js';
 import { makeMonaSafe } from './mona-safe.js';
+import { displayPieta, pickPietaSpot } from './pieta-exhibit.js';
 
 const PANELS = [
   { id: 'friend', title: '친구의 초상', artist: '구본웅', year: '1935년', ratio: 621 / 756,
@@ -118,7 +119,7 @@ export function pickSculptureSpot(lv, cells, cell, avoid, seed, other, separatio
 export const pickBalloonSpot = (lv, cells, cell, avoid, seed) =>
   pickSculptureSpot(lv, cells, cell, avoid, seed);
 
-export function addAtticExhibits({ scene, lv, cell, cells, roomWall, avoid, seed }) {
+export function addAtticExhibits({ scene, lv, cell, cells, roomWall, avoid, seed, pietaModel }) {
   const assetRoot = new URL('../assets/exhibits/', import.meta.url);
   const displays = pickExhibitWalls(lv, cells, cell, roomWall, avoid, seed);
   const targets = [];
@@ -176,5 +177,7 @@ export function addAtticExhibits({ scene, lv, cell, cells, roomWall, avoid, seed
       description: '노란 호박의 굴곡을 따라 크고 작은 검은 점이 줄지어 있어요. 점의 크기와 간격이 달라지는 곳을 따라가 보면 호박의 둥근 모양이 더 또렷해 보여요.',
       quiz: makeTriviaQuiz(EXHIBIT_QUESTIONS.pumpkin) });
   }
-  return { targets, displays, spot, pumpkinSpot, mona };
+  const pietaSpot = pietaModel && pickPietaSpot(lv, cells, cell, roomWall, busy, [spot, pumpkinSpot].filter(Boolean), seed);
+  if (pietaSpot) targets.push(displayPieta(scene, pietaModel, lv.solids, pietaSpot));
+  return { targets, displays, spot, pumpkinSpot, pietaSpot, mona };
 }

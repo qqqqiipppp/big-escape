@@ -2,6 +2,7 @@ import {walls,polish} from './interiors.js';
 import * as THREE from 'three';
 import { makePainting, makePlanter } from './gallery.js';
 import { addAtticExhibits } from './attic-exhibits.js';
+import { loadPieta } from './pieta-exhibit.js';
 import { makeExhibitStudy, makeTeacherDiary } from './attic-safe-study.js';
 import { safeWallGeometry } from './mona-safe.js';
 import { dressCorridor } from './attic-dress.js';
@@ -59,6 +60,7 @@ const params = new URLSearchParams(location.search); // debug·norender 확인�
 const lv = generateLevel(seed);
 document.getElementById('hud').textContent = `seed ${seed}`;
 const pack = cfg.pack;
+const pietaAsset = loadPieta();
 const trivia = (await fetch('data/trivia.json').then(r => r.json()).catch(() => ({ questions: [] }))).questions; // 복도 상식 퀴즈
 
 const diff = cfg.diff; // 학생이 고른 난이도 (hard·mid·easy)
@@ -776,7 +778,7 @@ let exhibits;
 {
   const cellPt = i => ({ x: (i % lv.size + 0.5) * CELL, z: (Math.floor(i / lv.size) + 0.5) * CELL });
   const avoid = [...notes.map(o => o.front), ...cr.webs, ...cr.dusts, ...cr.quiz, ...(armor ? [armor] : []), cellPt(bogusSpawn), cellPt(otterSpawn), ...monsters.map(e => e.m), { x: (lv.start.x + 0.5) * CELL, z: (lv.start.y + 0.5) * CELL }];
-  exhibits = addAtticExhibits({ scene, lv, cell: CELL, cells: cr.cells, roomWall, avoid, seed });
+  exhibits = addAtticExhibits({ scene, lv, cell: CELL, cells: cr.cells, roomWall, avoid, seed, pietaModel: await pietaAsset });
   const assigned = game.objects.flatMap(o => [o.question, o.review?.question]).filter(Boolean);
   if (exhibits.mona) {
     carveMonaRecess(exhibits.mona);
@@ -791,6 +793,7 @@ let exhibits;
   }
   if (exhibits.spot) avoid.push(exhibits.spot);
   if (exhibits.pumpkinSpot) avoid.push(exhibits.pumpkinSpot);
+  if (exhibits.pietaSpot) avoid.push(exhibits.pietaSpot);
   dressCorridor(scene, lv, CELL, WALL_H, roomWall, [...avoid, ...exhibits.displays], seed);
 }
 

@@ -204,15 +204,22 @@ export function askQuiz(title, q, view, check, onClose, next) {
 }
 
 
-export function artworkInfo({ title, artist, year, description }, onClose, action) {
+export function artworkInfo({ title, artist, year, description, source }, onClose, action) {
   const w = frame(title, onClose, { board: false });
   w.box.classList.add('artworkInfo');
   w.body.append(el('p', 'artworkCredit', `${artist} · ${year}`));
   if (description) w.body.append(el('p', 'artworkDescription', description));
+  const credit = source ? el('a', 'artworkSource', source.label) : null;
+  if (credit) {
+    credit.href = source.url;
+    credit.target = '_blank';
+    credit.rel = 'noopener noreferrer';
+    w.body.append(credit);
+  }
   const [label, proceed] = action || ['확인', () => w.x.click()];
   const button = w.primary(label, proceed);
   onKey = e => {
-    if (e.key === 'Enter') button.click();
+    if (e.key === 'Enter' && e.target !== credit) button.click();
     if (e.key === 'Escape') w.x.click();
   };
 }

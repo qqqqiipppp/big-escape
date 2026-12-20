@@ -1,0 +1,11 @@
+피에타 (Pietà), 미켈란젤로 부오나로티, 1498~1499년경
+
+3D 스캔: Scan the World
+덴마크 국립미술관(Statens Museum for Kunst) 소장 석고 복제본을 스캔한 자료입니다.
+원본 STL: https://commons.wikimedia.org/wiki/File:Scan_the_World_-_Piet%C3%A0_(Michelangelo).stl
+스캔 안내: https://artsandculture.google.com/asset/la-pieta-michelangelo/DwG3jhmEPHh1jw
+
+게임용 파일(assets/exhibits/pieta.glb)은 이 스캔의 메시를 단순화하고,
+크기와 방향을 맞춘 뒤 대리석 재질과 표면 음영을 더한 버전입니다.
+원본 스캔과 게임용 3D 모델은 CC BY-SA 4.0으로 배포합니다.
+https://creativecommons.org/licenses/by-sa/4.0/
