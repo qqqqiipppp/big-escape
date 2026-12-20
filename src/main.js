@@ -626,8 +626,11 @@ function playExhibitRecord() {
 function exhibitQuiz(exhibit) {
   const title = exhibit.title + ' · 상식 퀴즈';
   const isRecord = exhibit.id === 'record';
+  const poem = exhibit.poem;
+  const readPoem = poem && (() => ui.showExhibitPoem(poem, closeUI));
   quietHere();
   if (exhibit.quiz.passed) {
+    if (readPoem) return readPoem();
     if (isRecord) playExhibitRecord();
     return ui.message(exhibit.title, isRecord
       ? '〈Black or White〉를 다시 재생해요.'
@@ -635,7 +638,9 @@ function exhibitQuiz(exhibit) {
   }
   return ui.askExhibitQuiz({
     title, credit: exhibit.credit, quiz: exhibit.quiz, onClose: closeUI,
+    afterPass: readPoem && ['시 읽기', readPoem],
     onPass: () => {
+      if (poem) return `두 문제를 맞혔어요! 〈${poem.title}〉을 읽을 수 있어요.`;
       if (isRecord) {
         playExhibitRecord();
         return '두 문제를 맞혔어요! 〈Black or White〉가 재생돼요.';
@@ -1201,9 +1206,9 @@ function frame(now) {
   else if (t?.kind === 'armor') label = '말 걸기';
   else if (t?.kind === 'furniture' && t.solved && !t.picked) label = '재료 줍기';
   else if (t?.kind === 'exhibit') {
-    const replay = t.id === 'record' && t.quiz.passed;
-    label = replay ? '전축 다시 듣기' : t.title + ' 조사하기';
-    if (TOUCH) label = replay ? '다시 듣기' : t.id === 'record' ? '전축 조사' : '작품 조사';
+    if (t.quiz.passed && t.poem) label = TOUCH ? '시 읽기' : '시 다시 읽기';
+    else if (t.quiz.passed && t.id === 'record') label = TOUCH ? '다시 듣기' : '전축 다시 듣기';
+    else label = TOUCH ? (t.id === 'record' ? '전축 조사' : '작품 조사') : t.title + ' 조사하기';
   }
   if (actBtn.textContent !== label) {
     actBtn.textContent = label;

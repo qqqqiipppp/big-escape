@@ -4,6 +4,7 @@ import { makeBalloonDog, makeRecordPlayer } from './exhibit-models.js';
 import { EXHIBIT_QUESTIONS } from './attic-exhibit-quiz.js';
 import { makeTriviaQuiz } from './trivia-session.js';
 import { makePumpkin, PUMPKIN_RADIUS } from './pumpkin-model.js';
+import { CHAGALL_POEM } from './attic-poems.js';
 
 const PANELS = [
   { id: 'friend', title: '친구의 초상', credit: '구본웅 · 《친구의 초상》 · 1935년', ratio: 621 / 756 },
@@ -13,6 +14,7 @@ const PANELS = [
   { id: 'flower', mural: true, ratio: 495 / 421 },
   { id: 'girl', mural: true, ratio: 397 / 371 },
   { id: 'sweep', mural: true, ratio: 629 / 530 },
+  { id: 'chagall', title: '나와 마을', credit: '마르크 샤갈 · 《나와 마을》 · 1911년', ratio: 580 / 744, poem: CHAGALL_POEM },
 ];
 const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const framedSize = .92 * 1.1; // 기존 복도 명화 액자의 긴 변 0.92m

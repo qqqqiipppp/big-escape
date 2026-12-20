@@ -196,7 +196,7 @@ export function askQuiz(title, q, view, check, onClose, next) {
 }
 
 
-export function askExhibitQuiz({ title, credit, quiz, onPass, onClose }) {
+export function askExhibitQuiz({ title, credit, quiz, onPass, onClose, afterPass }) {
   function render() {
     const w = frame(title, onClose, { board: false, step: `맞힌 문제 ${quiz.correct}/2` });
     if (credit) w.body.append(el('p', 'explain', credit));
@@ -228,8 +228,9 @@ export function askExhibitQuiz({ title, credit, quiz, onPass, onClose }) {
         : `정답은 ‘${result.solution}’이에요. 새 문제에 도전해 봐요.`;
       feedback(w.fb, result.right, text);
       if (result.explain) w.fb.append(el('div', 'explain', result.explain));
+      const [label, complete] = afterPass || ['확인', onClose];
       const next = result.passed
-        ? w.primary('확인', () => { close(); onClose?.(); })
+        ? w.primary(label, () => { close(); complete?.(); })
         : w.primary(result.right ? '다음 문제' : '새 문제', render);
       onKey = event => { if (event.key === 'Enter') next.click(); };
     }
@@ -239,6 +240,82 @@ export function askExhibitQuiz({ title, credit, quiz, onPass, onClose }) {
     };
   }
   render();
+}
+
+export function showExhibitPoem(poem, onClose) {
+  const duration = 60_000;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let request = null, previous = null, position = 0;
+
+  const w = frame(poem.title, () => { pause(); onClose?.(); }, { board: false, step: poem.author });
+  w.box.classList.add('poemReader');
+  w.box.setAttribute('role', 'dialog');
+  w.box.setAttribute('aria-modal', 'true');
+  w.box.setAttribute('aria-label', `${poem.title}, ${poem.author}`);
+  const viewport = el('div', 'poemViewport');
+  viewport.tabIndex = 0;
+  viewport.setAttribute('role', 'region');
+  viewport.setAttribute('aria-label', '시 전문');
+  viewport.append(el('pre', 'poemText', poem.text));
+  w.body.append(viewport);
+
+  const restart = el('button', 'ghost', '처음부터');
+  restart.type = 'button';
+  w.box.querySelector('.foot').firstElementChild.replaceWith(restart);
+  const playback = w.primary('계속 읽기', toggle);
+  const limit = () => Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+
+  function pause() {
+    if (request !== null) cancelAnimationFrame(request);
+    request = null;
+    previous = null;
+    playback.textContent = '계속 읽기';
+  }
+  function animate(now) {
+    if (!viewport.isConnected) { pause(); return; }
+    const end = limit();
+    if (previous !== null) {
+      // Keep the text from jumping when a hidden tab starts drawing again.
+      const elapsed = Math.min(100, Math.max(0, now - previous));
+      position = Math.min(end, position + elapsed * end / duration);
+      viewport.scrollTop = position;
+    }
+    if (position >= end) {
+      pause();
+      playback.textContent = '다시 읽기';
+      return;
+    }
+    previous = now;
+    request = requestAnimationFrame(animate);
+  }
+  function start() {
+    if (request !== null) return;
+    position = viewport.scrollTop;
+    request = requestAnimationFrame(animate);
+    playback.textContent = '일시정지';
+  }
+  function toggle() {
+    if (request !== null) return pause();
+    if (viewport.scrollTop >= limit() - 1) viewport.scrollTop = 0;
+    start();
+  }
+  restart.onclick = () => {
+    pause();
+    viewport.scrollTop = 0;
+    if (!reducedMotion) start();
+  };
+  viewport.addEventListener('wheel', pause, { passive: true });
+  viewport.addEventListener('pointerdown', pause);
+  onKey = event => {
+    if (event.key === 'Escape') w.x.click();
+    if (event.target === viewport && event.key === ' ' && !event.repeat) {
+      event.preventDefault();
+      toggle();
+    }
+    if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) pause();
+  };
+  viewport.focus({ preventScroll: true });
+  if (!reducedMotion) start();
 }
 
 export function askArmorQuiz(questions, { onClose, onPass, onRetry }) {

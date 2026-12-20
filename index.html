@@ -185,6 +185,22 @@
   .box .side { width: 168px; height: 64px; font-size: 22px }
   .box .main { min-width: 184px; padding: 0 24px; height: 64px; font-size: 24px; font-weight: bold; background: var(--gold); color: var(--ink) }
   .box .ghost { height: 64px; padding: 0 24px; font-size: 20px }
+  .box.poemReader .body { min-height: 0; overflow: hidden }
+  .poemReader .fb { display: none }
+  .poemReader .foot { padding-top: 12px }
+  .poemViewport { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-behavior: auto;
+    background: #251f20; border: 1px solid #88725b; border-radius: 8px; scrollbar-color: #88725b #251f20 }
+  .poemViewport:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+  .poemViewport .poemText { margin: 0; padding: clamp(72px, 22vh, 176px) clamp(12px, 4vw, 45px) clamp(48px, 15vh, 122px);
+    color: #fff1dc; white-space: pre-wrap; overflow-wrap: anywhere; word-break: keep-all;
+    font: clamp(17px, 2.15vw, 25px)/1.85 "Noto Serif KR", "Batang", serif }
+  @media (max-width: 540px) {
+    .box.poemReader { padding: 10px 14px 14px }
+    .poemReader .title { font-size: 20px }
+    .poemReader .step { font-size: 16px }
+    .poemReader .x { flex: 0 0 54px; height: 48px; font-size: 18px }
+    .poemReader .foot button { min-width: 0; height: 48px; padding: 0 12px; font-size: 18px }
+  }
   /* 보기 */
   .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100% }
   .choice { min-height: 72px; font-size: 22px; text-align: left; padding: 0 18px; background: var(--paper); color: var(--ink) }
