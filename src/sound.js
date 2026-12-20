@@ -320,6 +320,13 @@ export const sfx = {
     }
   },
   click: () => tone(1800, 0.03, { type: 'square', vol: 0.12 }),          // 열쇠 따기 딸깍
+  safeClick: () => {
+    tone(720, .055, { type: 'triangle', vol: .15, to: 280 });
+    noise(.065, 1500, .14, .17);
+    tone(390, .24, { type: 'sawtooth', vol: .048, to: 255, at: .34 });
+    tone(287, .38, { type: 'triangle', vol: .07, to: 172, at: .57 });
+  },
+  safeCreakEnd: () => noise(.10, 430, .10),
   clack: () => { tone(900, 0.08, { type: 'square', vol: 0.14 }); noise(0.08, 2000, 0.15); }, // 철컥
   rattle: () => noise(0.35, 500, 0.35),                                   // 덜컹 (3번 놓침)
   right: () => { tone(660, 0.12, { vol: 0.12 }); tone(990, 0.18, { vol: 0.12, at: 0.1 }); },  // 정답

@@ -5,6 +5,7 @@ import { EXHIBIT_QUESTIONS } from './attic-exhibit-quiz.js';
 import { makeTriviaQuiz } from './trivia-session.js';
 import { makePumpkin, PUMPKIN_RADIUS } from './pumpkin-model.js';
 import { CHAGALL_POEM } from './attic-poems.js';
+import { makeMonaSafe } from './mona-safe.js';
 
 const PANELS = [
   { id: 'friend', title: '친구의 초상', credit: '구본웅 · 《친구의 초상》 · 1935년', ratio: 621 / 756 },
@@ -15,6 +16,7 @@ const PANELS = [
   { id: 'girl', mural: true, ratio: 397 / 371 },
   { id: 'sweep', mural: true, ratio: 629 / 530 },
   { id: 'chagall', title: '나와 마을', credit: '마르크 샤갈 · 《나와 마을》 · 1911년', ratio: 580 / 744, poem: CHAGALL_POEM },
+  { id: 'mona-lisa', file: 'mona-lisa.png', title: '모나리자', credit: '레오나르도 다빈치 · 《모나리자》 · 1503~1519년', ratio: 366 / 546, safe: true },
 ];
 const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const framedSize = .92 * 1.1; // 기존 복도 명화 액자의 긴 변 0.92m
@@ -62,7 +64,7 @@ function artPanel(panel, assetRoot) {
   const painting = new T.Mesh(new T.PlaneGeometry(width, height), new T.MeshBasicMaterial({ map }));
   painting.position.z = panel.mural ? 0 : .035;
   group.add(painting);
-  return group;
+  return { group, width, height };
 }
 
 // Centre the sculpture between four open corridor tiles. Their centre lines
@@ -95,7 +97,7 @@ export function addAtticExhibits({ scene, lv, cell, cells, roomWall, avoid, seed
   const assetRoot = new URL('../assets/exhibits/', import.meta.url);
   const displays = pickExhibitWalls(lv, cells, cell, roomWall, avoid, seed);
   const targets = [];
-  let record;
+  let record, mona;
   const busy = [...avoid, ...displays];
   const spot = pickBalloonSpot(lv, cells, cell, busy, seed);
   const pumpkinSeed = (seed ^ 0x97a25b) >>> 0;
@@ -103,9 +105,21 @@ export function addAtticExhibits({ scene, lv, cell, cells, roomWall, avoid, seed
     pickSculptureSpot(lv, cells, cell, busy, pumpkinSeed, spot, cell * 2);
   for (const { x, z, wall: [dx, dz], panel } of displays) {
     const wallDistance = cell / 2 - .014;
-    const group = artPanel(panel, assetRoot);
+    const { group, width, height } = artPanel(panel, assetRoot);
+    const yaw = Math.atan2(-dx, -dz);
+    if (panel.safe) {
+      const model = makeMonaSafe(group, width + .10, height + .10, seed);
+      const cx = Math.floor(x / cell) + dx, cz = Math.floor(z / cell) + dz;
+      model.group.position.set(x + dx * cell / 2, 1.55, z + dz * cell / 2);
+      model.group.rotation.y = yaw;
+      scene.add(model.group);
+      const front = { x: x + dx * (cell / 2 - .19), z: z + dz * (cell / 2 - .19) };
+      mona = { ...panel, kind: 'monaSafe', model, front, wall: { cx, cz, yaw, height: 1.55 } };
+      targets.push(mona);
+      continue;
+    }
     group.position.set(x + dx * wallDistance, panel.id === 'record' ? 1.48 : 1.55, z + dz * wallDistance);
-    group.rotation.y = Math.atan2(-dx, -dz);
+    group.rotation.y = yaw;
     scene.add(group);
     if (panel.mural) continue;
     let front = { x: x + dx * (wallDistance - .12), z: z + dz * (wallDistance - .12) };
@@ -146,5 +160,5 @@ export function addAtticExhibits({ scene, lv, cell, cells, roomWall, avoid, seed
       credit: '쿠사마 야요이 · 《호박》 · 1994년', front: { x, z },
       quiz: makeTriviaQuiz(EXHIBIT_QUESTIONS.pumpkin) });
   }
-  return { targets, displays, spot, pumpkinSpot, record, track: new URL('black-or-white.mp3', assetRoot).href };
+  return { targets, displays, spot, pumpkinSpot, record, mona, track: new URL('black-or-white.mp3', assetRoot).href };
 }

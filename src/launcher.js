@@ -123,7 +123,7 @@ async function start() {
   url.seed = seed; url.pack = sel.unit; syncUrl(); // '다시 하기'가 같은 단원·테마·난이도(·맵)로 돌아오도록
   try {
     const mod = await theme.load();
-    session = await mod.create({ unitId: sel.unit, unitLabel: unitLabel(unit), pack: ctx.pack, gameTheme: theme.id, scope: scopeOf(unit), diff: sel.diff, seed });
+    session = await mod.create({ unitId: sel.unit, unitLabel: unitLabel(unit), grade: unit.grade, pack: ctx.pack, gameTheme: theme.id, scope: scopeOf(unit), diff: sel.diff, seed });
   } catch (e) {
     console.error(e);
     whyEl.innerHTML = '게임을 불러오지 못했어요. <a href="">새로고침</a>해서 다시 시도해 주세요.';

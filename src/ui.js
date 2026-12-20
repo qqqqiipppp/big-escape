@@ -133,11 +133,16 @@ function orderPad(area, labels, cls = 'obtn') {
 // view: { choices?(단어 보기), lettered?(보기에 가나다라) }
 // check(input) → { ok, next, reward } ; next() → 2단계 창 열기
 export function askQuiz(title, q, view, check, onClose, next) {
-  const w = frame(title, onClose, { step: view.twoStep ? '1/2 문제 풀기' : '문제 풀기' });
+  const w = frame(title, onClose, {
+    board: view.board !== false,
+    step: view.step || (view.twoStep ? '1/2 문제 풀기' : '문제 풀기'),
+  });
+  if (view.credit) w.body.append(el('p', 'quizCredit explain', view.credit));
   w.body.append(el('div', q.q.length > 70 ? 'q long' : 'q', q.q));
   const area = el('div', 'area');
   if (q.img) { const im = el('img', 'qimg'); im.src = q.img; area.append(im); }
   w.body.append(area);
+  const step = w.box.querySelector('.step');
   const done = r => {
     area.querySelectorAll('button').forEach(b => (b.disabled = true));
     const rv = pendingReveal; pendingReveal = null;
@@ -154,15 +159,18 @@ export function askQuiz(title, q, view, check, onClose, next) {
   const answerLabel = () => `${view.lettered ? LETTERS[rightIndex()] : rightIndex() + 1}. ${opts[rightIndex()]}`;
   const submit = (input, reset, btn) => {
     const r = check(input);
+    if (r.step && step) step.textContent = r.step;
     if (r.ok) return done(r);
-    if (view.endOnWrong && opts) {
+    if (view.endOnWrong) {
       const buttons = area.querySelectorAll('button.choice');
-      buttons.forEach(b => { b.disabled = true; });
-      buttons[rightIndex()]?.classList.add('rightChoice');
+      area.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      if (opts) buttons[rightIndex()]?.classList.add('rightChoice');
       btn?.classList.add('triedChoice');
-      feedback(w.fb, false, `정답은 ‘${answerLabel()}’이에요. ${r.message || ''}`.trim());
+      const answer = opts ? answerLabel() : answerText({ question: q, answered: true });
+      feedback(w.fb, false, `정답은 ‘${answer}’이에요. ${r.message || ''}`.trim());
       if (q.explain) w.fb.append(el('div', 'explain', q.explain));
-      const next = w.primary('확인', () => { close(); onClose?.(); });
+      const [label, proceed] = r.then || ['확인', onClose];
+      const next = w.primary(label, () => { close(); proceed?.(); });
       onKey = e => { if (e.key === 'Enter') next.click(); };
       return;
     }
@@ -555,6 +563,19 @@ export function storyNote(n, total, text, onClose) {
   w.box.classList.add('note');
   w.body.append(el('div', 'paper', text));
   w.primary('확인', () => { close(); onClose?.(); });
+}
+
+export function teacherDiary(diary, onClose) {
+  const w = frame(diary.title, onClose, { board: false, step: '오래된 일기장' });
+  w.box.classList.add('teacherDiary');
+  const page = el('article', 'diaryPage');
+  page.append(...diary.lines.map(line => el('p', null, line)));
+  w.body.append(page);
+  const done = w.primary('확인', () => w.x.click());
+  onKey = e => {
+    if (e.key === 'Enter') done.click();
+    if (e.key === 'Escape') w.x.click();
+  };
 }
 
 // 응원 쪽지 (생쥐 보상): 본문 28px + 실제 회복 줄

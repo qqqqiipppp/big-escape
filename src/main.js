@@ -2,6 +2,8 @@ import {walls,polish} from './interiors.js';
 import * as THREE from 'three';
 import { makePainting, makePlanter } from './gallery.js';
 import { addAtticExhibits } from './attic-exhibits.js';
+import { makeSafeStudy, makeTeacherDiary } from './attic-safe-study.js';
+import { safeWallGeometry } from './mona-safe.js';
 import { dressCorridor } from './attic-dress.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { generateLevel, isWall, makeRng } from './maze.js';
@@ -104,10 +106,30 @@ for (let y = 0; y < lv.size; y++)
     if (isWall(lv, x, y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !isWall(lv, x + dx, y + dy)))
       visible[roomWall(x, y) ? 'wood' : 'concrete'].push([x, y]);
 const m = new THREE.Matrix4();
+let concreteWalls;
 for (const [kind, map] of [['wood', wallTex], ['concrete', tex('concrete', 1, WALL_H / CELL)]]) { // 06-keyring.md: 3m×3m마다 반복
   const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(CELL, WALL_H, CELL), new THREE.MeshLambertMaterial({ map }), visible[kind].length);
   visible[kind].forEach(([x, y], i) => walls.setMatrixAt(i, m.makeTranslation((x + .5) * CELL, WALL_H / 2, (y + .5) * CELL)));
+  if (kind === 'concrete') concreteWalls = walls;
   scene.add(walls);
+}
+
+function carveMonaRecess(safe) {
+  const { cx, cz, yaw, height } = safe.wall;
+  const index = visible.concrete.findIndex(([x, z]) => x === cx && z === cz);
+  if (index < 0) return;
+  const last = concreteWalls.count - 1;
+  if (index !== last) {
+    concreteWalls.getMatrixAt(last, m);
+    concreteWalls.setMatrixAt(index, m);
+  }
+  concreteWalls.count = last;
+  concreteWalls.instanceMatrix.needsUpdate = true;
+  const geometry = safeWallGeometry(CELL, WALL_H, safe.model.cut, height);
+  const block = new THREE.Mesh(geometry, concreteWalls.material);
+  block.position.set((cx + .5) * CELL, WALL_H / 2, (cz + .5) * CELL);
+  block.rotation.y = yaw;
+  scene.add(block);
 }
 
 // ---------- 경사 지붕 + 서까래 + 용마루 ----------
@@ -652,6 +674,41 @@ function exhibitQuiz(exhibit) {
   });
 }
 
+function monaInteraction(safe) {
+  const { model, study, diary } = safe;
+  quietHere();
+  if (model.ready) {
+    if (!game.items.has('teacherDiary')) {
+      game.items.add('teacherDiary');
+      model.book.visible = false;
+      sfx.pick();
+    }
+    return ui.teacherDiary(diary, closeUI);
+  }
+  if (model.started) return closeUI();
+  const finish = () => {
+    if (study.passed && model.open()) sfx.safeClick();
+    closeUI();
+  };
+  const question = study.question;
+  if (!question) return finish();
+  const title = '모나리자 · 교과 퀴즈';
+  return ui.askQuiz(title, question, {
+    twoStep: false, board: false, endOnWrong: true,
+    credit: safe.credit, step: `맞힌 문제 ${study.correct}/2`,
+    choices: question.type === 'word' ? question.options : null,
+  }, input => {
+    const result = study.answer(input);
+    if (!result?.right) return {
+      ok: false, message: '맞힌 문제 수는 그대로예요.', then: ['새 문제', () => monaInteraction(safe)],
+    };
+    const step = `맞힌 문제 ${result.correct}/2`;
+    return result.passed
+      ? { ok: true, step, reward: '두 문제를 맞혀서 금고의 잠금이 풀렸어요!', then: ['금고 열기', finish] }
+      : { ok: true, step, reward: '한 문제를 더 맞혀 보세요.', then: ['다음 문제', () => monaInteraction(safe)] };
+  }, finish);
+}
+
 // ---------- 갑옷 아저씨와 토벌봉 ----------
 const armorSpeech = document.getElementById('armorDialogue'), speechPoint = new THREE.Vector3();
 let baton = null, lastArmorQuestions = [];
@@ -740,6 +797,12 @@ let exhibits, recordAudio;
   const cellPt = i => ({ x: (i % lv.size + 0.5) * CELL, z: (Math.floor(i / lv.size) + 0.5) * CELL });
   const avoid = [...notes.map(o => o.front), ...cr.webs, ...cr.dusts, ...cr.quiz, ...(armor ? [armor] : []), cellPt(bogusSpawn), cellPt(otterSpawn), ...monsters.map(e => e.m), { x: (lv.start.x + 0.5) * CELL, z: (lv.start.y + 0.5) * CELL }];
   exhibits = addAtticExhibits({ scene, lv, cell: CELL, cells: cr.cells, roomWall, avoid, seed });
+  if (exhibits.mona) {
+    carveMonaRecess(exhibits.mona);
+    const assigned = game.objects.flatMap(o => [o.question, o.review?.question]).filter(Boolean);
+    exhibits.mona.study = makeSafeStudy(pack, diff, seed, assigned);
+    exhibits.mona.diary = makeTeacherDiary(cfg.grade ?? Number(cfg.unitId[1]), seed);
+  }
   if (exhibits.spot) avoid.push(exhibits.spot);
   if (exhibits.pumpkinSpot) avoid.push(exhibits.pumpkinSpot);
   dressCorridor(scene, lv, CELL, WALL_H, roomWall, [...avoid, ...exhibits.displays], seed);
@@ -875,6 +938,7 @@ function investigate(o) {
   if (o.kind === 'note') return ui.storyNote(o.n + 1, NOTE_TEXT.length, NOTE_TEXT[o.n], closeUI);
   if (o.kind === 'web' || o.kind === 'dust' || o.kind === 'trap') return useOnCreature(o);
   if (o.kind === 'quiz') return corridorQuiz(o);
+  if (o.kind === 'monaSafe') return monaInteraction(o);
   if (o.kind === 'exhibit') return exhibitQuiz(o);
   if (o.kind === 'final') {
     if (!game.items.has('key')) return ui.message('탈출 문', '문이 잠겨 있어요.\n열쇠가 필요해요.', '확인', closeUI);
@@ -994,6 +1058,7 @@ function targetObject() {
   if (trap) consider(trap, trap.x, trap.z, 0.7);
   for (const q of cr.quiz) consider(q, q.front.x, q.front.z, COS25);
   for (const o of exhibits.targets) {
+    if (o.kind === 'monaSafe' && o.model.started && !o.model.ready) continue;
     if (Math.hypot(o.front.x - camera.position.x, o.front.z - camera.position.z) < bestD &&
         corridorSight(monsterOk, lv.size, o.front.x, o.front.z, camera.position.x, camera.position.z)) {
       consider(o, o.front.x, o.front.z, COS25);
@@ -1180,6 +1245,11 @@ function frame(now) {
 
   // LP timing follows the audio clock even when physics caps long frames.
   exhibits.record?.update(recordAudio, elapsed);
+  if (!pausedAt && exhibits.mona?.model.started) {
+    const model = exhibits.mona.model, ready = model.ready;
+    model.advance(dt);
+    if (!ready && model.ready) sfx.safeCreakEnd();
+  }
   // 조사할 수 있는 오브젝트 표시
   const t = active ? interactionTarget(now) : null;
   poseBaton(now, dt, t?.kind === 'repel');
@@ -1205,6 +1275,9 @@ function frame(now) {
   if (t?.kind === 'repel') label = '밀어내기';
   else if (t?.kind === 'armor') label = '말 걸기';
   else if (t?.kind === 'furniture' && t.solved && !t.picked) label = '재료 줍기';
+  else if (t?.kind === 'monaSafe') {
+    label = t.model.ready ? (game.items.has('teacherDiary') ? '일지 다시 읽기' : '일기장 줍기') : (TOUCH ? '작품 조사' : '모나리자 조사하기');
+  }
   else if (t?.kind === 'exhibit') {
     if (t.quiz.passed && t.poem) label = TOUCH ? '시 읽기' : '시 다시 읽기';
     else if (t.quiz.passed && t.id === 'record') label = TOUCH ? '다시 듣기' : '전축 다시 듣기';
