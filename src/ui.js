@@ -204,12 +204,13 @@ export function askQuiz(title, q, view, check, onClose, next) {
 }
 
 
-export function artworkInfo({ title, artist, year, description }, onClose, start) {
+export function artworkInfo({ title, artist, year, description }, onClose, action) {
   const w = frame(title, onClose, { board: false });
   w.box.classList.add('artworkInfo');
   w.body.append(el('p', 'artworkCredit', `${artist} · ${year}`));
   if (description) w.body.append(el('p', 'artworkDescription', description));
-  const button = w.primary(start ? '교과 퀴즈 풀기' : '확인', start || (() => w.x.click()));
+  const [label, proceed] = action || ['확인', () => w.x.click()];
+  const button = w.primary(label, proceed);
   onKey = e => {
     if (e.key === 'Enter') button.click();
     if (e.key === 'Escape') w.x.click();

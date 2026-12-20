@@ -597,7 +597,7 @@ function useOnCreature(t) { // 조사하기: 거미줄·먼지 괴물·쥐덫
 }
 // ---------- 복도 상식 퀴즈 (사용자 요청 12-09): 명화 액자·화분. 맞히면 보상 1번, 틀리면 30초 뒤 다른 문제 ----------
 let paintingIndex = 0, planterIndex = 0;
-let quietFlow = null; // 명화 액자·화분·전시(전축·그림) 창을 여는 동안: 학생 칸에서의 거리 → 괴물이 QUIET칸 안으로 오지 않음 (사용자 요청 12-17)
+let quietFlow = null; // 작품·화분을 조사하는 동안 괴물이 학생 주변으로 오지 않게 한다.
 function quietHere() { // 창을 닫으면 closeUI에서 풀림
   const pc = Math.floor(camera.position.z / CELL) * lv.size + Math.floor(camera.position.x / CELL);
   quietFlow = monsterOk[pc] ? flowField(lv, monsterOk, pc % lv.size, Math.floor(pc / lv.size)) : null;
@@ -632,46 +632,24 @@ function corridorQuiz(o) {
 const rewardText = r => r === 'heart' ? `하트 1개를 받았어요. (${game.hearts}/${MAX_HEARTS})` : r === 'shield' ? '쉴드를 얻었어요! 괴물에 한 번 닿아도 막아 줘요.' : '하트와 쉴드가 이미 가득 차 있어요.';
 
 
-function syncRecordAudio() {
-  if (!recordAudio) return;
-  recordAudio.muted = sound.isMuted();
-  recordAudio.volume = sound.getVolume('bgm') * .74;
-}
-
-function playExhibitRecord() {
-  recordAudio ||= new Audio(exhibits.track);
-  syncRecordAudio();
-  recordAudio.currentTime = 0;
-  recordAudio.play().catch(() => warn('음원을 재생하지 못했어요. 전축을 다시 조사해 봐요.', 3));
-}
-
 function exhibitQuiz(exhibit) {
-  const title = exhibit.title + ' · 상식 퀴즈';
-  const isRecord = exhibit.id === 'record';
-  const poem = exhibit.poem;
+  const { title, artist, year, poem, quiz } = exhibit;
   const readPoem = poem && (() => ui.showExhibitPoem(poem, closeUI));
   quietHere();
-  if (exhibit.quiz.passed) {
-    if (readPoem) return readPoem();
-    if (isRecord) playExhibitRecord();
-    return ui.message(exhibit.title, isRecord
-      ? '〈Black or White〉를 다시 재생해요.'
-      : `${exhibit.credit}\n\n이미 보상을 받았어요.`, '확인', closeUI);
+  if (quiz.passed) {
+    return ui.artworkInfo(exhibit, closeUI, readPoem && ['시 다시 읽기', readPoem]);
   }
-  return ui.askExhibitQuiz({
-    title, credit: exhibit.credit, quiz: exhibit.quiz, onClose: closeUI,
+  const solve = () => ui.askExhibitQuiz({
+    title: title + ' · 상식 퀴즈', credit: `${artist} · ${year}`, quiz, onClose: closeUI,
     afterPass: readPoem && ['시 읽기', readPoem],
     onPass: () => {
       if (poem) return `두 문제를 맞혔어요! 〈${poem.title}〉을 읽을 수 있어요.`;
-      if (isRecord) {
-        playExhibitRecord();
-        return '두 문제를 맞혔어요! 〈Black or White〉가 재생돼요.';
-      }
       const text = rewardText(reward(game));
       updateStatus();
       return text;
     },
   });
+  return ui.artworkInfo(exhibit, closeUI, ['상식 퀴즈 풀기', solve]);
 }
 
 function showArtwork(exhibit) {
@@ -685,7 +663,7 @@ function showArtwork(exhibit) {
       return { reward: text };
     },
   }) : null;
-  return ui.artworkInfo(exhibit, closeUI, start);
+  return ui.artworkInfo(exhibit, closeUI, start && ['교과 퀴즈 풀기', start]);
 }
 
 function monaInteraction(safe) {
@@ -704,10 +682,11 @@ function monaInteraction(safe) {
     if (study.passed && model.open()) sfx.safeClick();
     closeUI();
   };
-  return ui.askCurriculumExhibit({
-    title: '모나리자 · 교과 퀴즈', credit: safe.credit, study, onClose: finish,
+  const solve = () => ui.askCurriculumExhibit({
+    title: '모나리자 · 교과 퀴즈', credit: `${safe.artist} · ${safe.year}`, study, onClose: finish,
     onPass: () => ({ reward: '두 문제를 맞혀서 금고의 잠금이 풀렸어요!', then: ['금고 열기', finish] }),
   });
+  return ui.artworkInfo(safe, closeUI, ['교과 퀴즈 풀기', solve]);
 }
 
 // ---------- 갑옷 아저씨와 토벌봉 ----------
@@ -792,7 +771,7 @@ const notes = [];
     }
   });
 }
-let exhibits, recordAudio;
+let exhibits;
 // 6-A: 복도 벽 아래 마모 띠 · 일부 빈 벽의 생활 흔적 (쪽지·거미줄·퀴즈·갑옷·NPC·괴물 출현 지점 둘레는 생략)
 {
   const cellPt = i => ({ x: (i % lv.size + 0.5) * CELL, z: (Math.floor(i / lv.size) + 0.5) * CELL });
@@ -1246,13 +1225,6 @@ function frame(now) {
     listener: { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: Math.atan2(-fwd.x, -fwd.z) },
   });
 
-  if (recordAudio && !recordAudio.paused) {
-    if (game.escaped || game.hearts <= 0) recordAudio.pause();
-    else syncRecordAudio();
-  }
-
-  // LP timing follows the audio clock even when physics caps long frames.
-  exhibits.record?.update(recordAudio, elapsed);
   if (!pausedAt && exhibits.mona?.model.started) {
     const model = exhibits.mona.model, ready = model.ready;
     model.advance(dt);
@@ -1282,15 +1254,10 @@ function frame(now) {
   let label = '조사하기';
   if (t?.kind === 'repel') label = '밀어내기';
   else if (t?.kind === 'armor') label = '말 걸기';
-  else if (t?.kind === 'artInfo' || t?.kind === 'artStudy') label = '작품 보기';
+  else if (t?.kind === 'artInfo' || t?.kind === 'artStudy' || t?.kind === 'exhibit') label = '작품 보기';
   else if (t?.kind === 'furniture' && t.solved && !t.picked) label = '재료 줍기';
   else if (t?.kind === 'monaSafe') {
     label = t.model.ready ? (game.items.has('teacherDiary') ? '일지 다시 읽기' : '일기장 줍기') : (TOUCH ? '작품 조사' : '모나리자 조사하기');
-  }
-  else if (t?.kind === 'exhibit') {
-    if (t.quiz.passed && t.poem) label = TOUCH ? '시 읽기' : '시 다시 읽기';
-    else if (t.quiz.passed && t.id === 'record') label = TOUCH ? '다시 듣기' : '전축 다시 듣기';
-    else label = TOUCH ? (t.id === 'record' ? '전축 조사' : '작품 조사') : t.title + ' 조사하기';
   }
   if (actBtn.textContent !== label) {
     actBtn.textContent = label;
@@ -1322,7 +1289,7 @@ function frame(now) {
   if (!NORENDER) renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-if (params.has('debug')) window.__dbg = { camera, game, investigate, models, monster, monsters: monsters.map(e => e.m), rigs: monsters.map(e => e.rig.g), pickups, lv, monsterOk, notes, cr, armor, exhibits, get recordAudio() { return recordAudio; }, get baton() { return baton; }, get trap() { return trap; }, get horse() { return horse; } }; // 검증용
+if (params.has('debug')) window.__dbg = { camera, game, investigate, models, monster, monsters: monsters.map(e => e.m), rigs: monsters.map(e => e.rig.g), pickups, lv, monsterOk, notes, cr, armor, exhibits, get baton() { return baton; }, get trap() { return trap; }, get horse() { return horse; } }; // 검증용
 
 const NORENDER = params.has('debug') && params.has('norender'); // 자동 플레이 검증용: 그리기 생략
 function resize() {
