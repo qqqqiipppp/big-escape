@@ -17,6 +17,20 @@ const PANELS = [
   { id: 'sweep', mural: true, ratio: 629 / 530 },
   { id: 'chagall', title: '나와 마을', credit: '마르크 샤갈 · 《나와 마을》 · 1911년', ratio: 580 / 744, poem: CHAGALL_POEM },
   { id: 'mona-lisa', file: 'mona-lisa.png', title: '모나리자', credit: '레오나르도 다빈치 · 《모나리자》 · 1503~1519년', ratio: 366 / 546, safe: true },
+  { id: 'here', title: 'Here', artist: '길버트와 조지', year: '1987년', ratio: 1320 / 1123 },
+  { id: 'children-with-fish', file: 'children-with-fish.png', title: '물고기와 노는 세 어린이', artist: '이중섭', year: '1953년', ratio: 600 / 436 },
+  { id: 'orchard-family', title: '과수원의 가족과 아이들', artist: '이중섭', year: '1950년대', ratio: 800 / 496 },
+  { id: 'family-on-the-road', file: 'family-on-the-road.png', title: '길 떠나는 가족', artist: '이중섭', year: '1954년', ratio: 546 / 255 },
+  { id: 'two-acrobats-with-a-dog', title: '개와 함께 있는 두 곡예사', artist: '파블로 피카소', year: '1905년', ratio: 1055 / 1536 },
+  { id: 'mask-series-no-26', title: '가면 시리즈 1998 No. 26', artist: '쩡판즈', year: '1998년', ratio: 1320 / 1140 },
+  { id: 'the-snail', title: '달팽이', artist: '앙리 마티스', year: '1953년', ratio: 1188 / 1200,
+    description: '색칠한 종이를 오려 붙였어요. 네모난 색 조각을 따라가면 달팽이 껍데기처럼 빙 도는 모양이 보여요.' },
+  { id: 'inwangjesaekdo', file: 'inwangjesaekdo.png', title: '인왕제색도', artist: '정선', year: '1751년', ratio: 1000 / 571,
+    description: '비가 갠 뒤의 인왕산이에요. 짙은 먹으로 그린 바위와 산허리를 감싸는 옅은 안개를 비교해 보세요.' },
+  { id: 'pajeokdo', title: '파적도', artist: '김득신', year: '18세기 말~19세기 초', ratio: 769 / 631,
+    description: '고양이가 병아리를 물고 달아나자 어미 닭과 사람들이 한꺼번에 움직여요. 마루 아래로 떨어진 물건을 보면 얼마나 급했는지 알 수 있어요.' },
+  { id: 'dowon', title: '도원', artist: '이중섭', year: '1953~1954년경', ratio: 800 / 685,
+    description: '붉은 복숭아가 열린 나무에 아이들이 매달려 놀고 있어요. 굵은 선으로 굽이굽이 그린 산과 푸른 물도 찾아보세요. 아이들이 자연 속에서 마음껏 노는 곳을 그린 그림이에요.' },
 ];
 const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const framedSize = .92 * 1.1; // 기존 복도 명화 액자의 긴 변 0.92m
@@ -123,6 +137,10 @@ export function addAtticExhibits({ scene, lv, cell, cells, roomWall, avoid, seed
     scene.add(group);
     if (panel.mural) continue;
     let front = { x: x + dx * (wallDistance - .12), z: z + dz * (wallDistance - .12) };
+    if (panel.artist) {
+      targets.push({ ...panel, kind: panel.description ? 'artStudy' : 'artInfo', front });
+      continue;
+    }
     if (panel.id === 'record') {
       record = makeRecordPlayer();
       const stereo = record.group;

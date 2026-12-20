@@ -204,6 +204,35 @@ export function askQuiz(title, q, view, check, onClose, next) {
 }
 
 
+export function artworkInfo({ title, artist, year, description }, onClose, start) {
+  const w = frame(title, onClose, { board: false });
+  w.box.classList.add('artworkInfo');
+  w.body.append(el('p', 'artworkCredit', `${artist} · ${year}`));
+  if (description) w.body.append(el('p', 'artworkDescription', description));
+  const button = w.primary(start ? '교과 퀴즈 풀기' : '확인', start || (() => w.x.click()));
+  onKey = e => {
+    if (e.key === 'Enter') button.click();
+    if (e.key === 'Escape') w.x.click();
+  };
+}
+
+export function askCurriculumExhibit({ title, credit, study, onPass, onClose }) {
+  const question = study.question;
+  if (!question) return onClose?.();
+  const next = () => askCurriculumExhibit({ title, credit, study, onPass, onClose });
+  return askQuiz(title, question, {
+    board: false, endOnWrong: true, credit, step: `맞힌 문제 ${study.correct}/2`,
+    choices: question.type === 'word' ? question.options : null,
+  }, input => {
+    const result = study.answer(input);
+    if (!result.right) return { ok: false, message: '맞힌 문제 수는 그대로예요.', then: ['새 문제', next] };
+    const step = `맞힌 문제 ${result.correct}/2`;
+    return result.passed
+      ? { ok: true, step, ...onPass() }
+      : { ok: true, step, reward: '한 문제를 더 맞혀 보세요.', then: ['다음 문제', next] };
+  }, onClose);
+}
+
 export function askExhibitQuiz({ title, credit, quiz, onPass, onClose, afterPass }) {
   function render() {
     const w = frame(title, onClose, { board: false, step: `맞힌 문제 ${quiz.correct}/2` });

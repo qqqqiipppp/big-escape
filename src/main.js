@@ -2,7 +2,7 @@ import {walls,polish} from './interiors.js';
 import * as THREE from 'three';
 import { makePainting, makePlanter } from './gallery.js';
 import { addAtticExhibits } from './attic-exhibits.js';
-import { makeSafeStudy, makeTeacherDiary } from './attic-safe-study.js';
+import { makeExhibitStudy, makeTeacherDiary } from './attic-safe-study.js';
 import { safeWallGeometry } from './mona-safe.js';
 import { dressCorridor } from './attic-dress.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
@@ -674,6 +674,20 @@ function exhibitQuiz(exhibit) {
   });
 }
 
+function showArtwork(exhibit) {
+  quietHere();
+  const { title, artist, year, study } = exhibit;
+  const start = study && !study.passed ? () => ui.askCurriculumExhibit({
+    title, credit: `${artist} · ${year}`, study, onClose: closeUI,
+    onPass() {
+      const text = rewardText(reward(game));
+      updateStatus();
+      return { reward: text };
+    },
+  }) : null;
+  return ui.artworkInfo(exhibit, closeUI, start);
+}
+
 function monaInteraction(safe) {
   const { model, study, diary } = safe;
   quietHere();
@@ -690,23 +704,10 @@ function monaInteraction(safe) {
     if (study.passed && model.open()) sfx.safeClick();
     closeUI();
   };
-  const question = study.question;
-  if (!question) return finish();
-  const title = '모나리자 · 교과 퀴즈';
-  return ui.askQuiz(title, question, {
-    twoStep: false, board: false, endOnWrong: true,
-    credit: safe.credit, step: `맞힌 문제 ${study.correct}/2`,
-    choices: question.type === 'word' ? question.options : null,
-  }, input => {
-    const result = study.answer(input);
-    if (!result?.right) return {
-      ok: false, message: '맞힌 문제 수는 그대로예요.', then: ['새 문제', () => monaInteraction(safe)],
-    };
-    const step = `맞힌 문제 ${result.correct}/2`;
-    return result.passed
-      ? { ok: true, step, reward: '두 문제를 맞혀서 금고의 잠금이 풀렸어요!', then: ['금고 열기', finish] }
-      : { ok: true, step, reward: '한 문제를 더 맞혀 보세요.', then: ['다음 문제', () => monaInteraction(safe)] };
-  }, finish);
+  return ui.askCurriculumExhibit({
+    title: '모나리자 · 교과 퀴즈', credit: safe.credit, study, onClose: finish,
+    onPass: () => ({ reward: '두 문제를 맞혀서 금고의 잠금이 풀렸어요!', then: ['금고 열기', finish] }),
+  });
 }
 
 // ---------- 갑옷 아저씨와 토벌봉 ----------
@@ -797,11 +798,17 @@ let exhibits, recordAudio;
   const cellPt = i => ({ x: (i % lv.size + 0.5) * CELL, z: (Math.floor(i / lv.size) + 0.5) * CELL });
   const avoid = [...notes.map(o => o.front), ...cr.webs, ...cr.dusts, ...cr.quiz, ...(armor ? [armor] : []), cellPt(bogusSpawn), cellPt(otterSpawn), ...monsters.map(e => e.m), { x: (lv.start.x + 0.5) * CELL, z: (lv.start.y + 0.5) * CELL }];
   exhibits = addAtticExhibits({ scene, lv, cell: CELL, cells: cr.cells, roomWall, avoid, seed });
+  const assigned = game.objects.flatMap(o => [o.question, o.review?.question]).filter(Boolean);
   if (exhibits.mona) {
     carveMonaRecess(exhibits.mona);
-    const assigned = game.objects.flatMap(o => [o.question, o.review?.question]).filter(Boolean);
-    exhibits.mona.study = makeSafeStudy(pack, diff, seed, assigned);
+    exhibits.mona.study = makeExhibitStudy(pack, diff, seed, assigned);
     exhibits.mona.diary = makeTeacherDiary(cfg.grade ?? Number(cfg.unitId[1]), seed);
+  }
+  const exhibitSeed = makeRng((seed ^ 0x7618210b) >>> 0);
+  for (const exhibit of exhibits.targets) {
+    if (exhibit.kind === 'artStudy') {
+      exhibit.study = makeExhibitStudy(pack, diff, Math.floor(exhibitSeed() * 0x100000000), assigned);
+    }
   }
   if (exhibits.spot) avoid.push(exhibits.spot);
   if (exhibits.pumpkinSpot) avoid.push(exhibits.pumpkinSpot);
@@ -938,6 +945,7 @@ function investigate(o) {
   if (o.kind === 'note') return ui.storyNote(o.n + 1, NOTE_TEXT.length, NOTE_TEXT[o.n], closeUI);
   if (o.kind === 'web' || o.kind === 'dust' || o.kind === 'trap') return useOnCreature(o);
   if (o.kind === 'quiz') return corridorQuiz(o);
+  if (o.kind === 'artInfo' || o.kind === 'artStudy') return showArtwork(o);
   if (o.kind === 'monaSafe') return monaInteraction(o);
   if (o.kind === 'exhibit') return exhibitQuiz(o);
   if (o.kind === 'final') {
@@ -1274,6 +1282,7 @@ function frame(now) {
   let label = '조사하기';
   if (t?.kind === 'repel') label = '밀어내기';
   else if (t?.kind === 'armor') label = '말 걸기';
+  else if (t?.kind === 'artInfo' || t?.kind === 'artStudy') label = '작품 보기';
   else if (t?.kind === 'furniture' && t.solved && !t.picked) label = '재료 줍기';
   else if (t?.kind === 'monaSafe') {
     label = t.model.ready ? (game.items.has('teacherDiary') ? '일지 다시 읽기' : '일기장 줍기') : (TOUCH ? '작품 조사' : '모나리자 조사하기');

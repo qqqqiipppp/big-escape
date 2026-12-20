@@ -15,7 +15,7 @@ export function makeTeacherDiary(grade, seed) {
   return { title: `${grade}학년 ${1 + Math.floor(random() * 4)}반 교단일지`, lines: diaryLines };
 }
 
-export function makeSafeStudy(pack, diff, seed, assigned = []) {
+export function makeExhibitStudy(pack, diff, seed, assigned = []) {
   const random = makeRng((seed ^ 0x5a804de3) >>> 0);
   const ratio = (DIFF[diff] || DIFF.mid).ratio;
   const all = uniqueQuestions(pack);
