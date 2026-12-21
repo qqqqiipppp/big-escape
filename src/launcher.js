@@ -153,6 +153,18 @@ $('briefGo').addEventListener('click', () => {
   brief.hidden = true;
   if (briefMode === 'start') session.start(); else session.resume(); // 클릭 처리 안에서 불러야 PC 포인터 잠금이 됨
 });
+// 전체화면 켜기/끄기 (세 테마 공통). 지원 안 하는 브라우저(아이폰 사파리 등)에선 버튼을 숨김
+const fullBtn = $('fullBtn');
+if (document.fullscreenEnabled) {
+  fullBtn.hidden = false;
+  const label = () => { fullBtn.textContent = document.fullscreenElement ? '⛶ 전체화면 끄기' : '⛶ 전체화면'; };
+  document.addEventListener('fullscreenchange', label);
+  fullBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else document.documentElement.requestFullscreen().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+  });
+}
 $('goalBtn').addEventListener('click', e => { e.stopPropagation(); if (session?.isPlaying()) session.pause(); });
 
 loadAll();
