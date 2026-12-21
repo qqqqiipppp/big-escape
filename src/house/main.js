@@ -7,7 +7,9 @@ import { animatePet } from '../art/pets.js';
 import { installRooms } from './interiors.js';
 import { installFurniture } from './furniture.js';
 import { bakeStatic } from '../art/kit.js';
-import { actor } from '../art/models.js';
+import { actor, loadModel } from '../art/models.js';
+import { makeExhibitStudy } from '../attic-safe-study.js';
+import { SOLDIERS, makeSoldierSet, unlockSoldiers, canDropSoldiers, pickSoldiers, soldierDropSpot, dropSoldiers, tickSoldiers } from './toy-soldiers.js';
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { getConfig } from '../session-config.js';
@@ -41,6 +43,9 @@ const rnd = makeRng(seed ^ 0x51ed);
 const arr = arrange(seed);
 const game = setupGameFrom(arr.spec, cfg.pack, seed, cfg.diff, { gameTheme: 'house', scope: cfg.scope });
 const guideQuiz = makeTriviaQuiz(HOUSE_TRIVIA);
+const soldiers = makeSoldierSet();
+const soldierStudy = makeExhibitStudy(cfg.pack, cfg.diff, seed ^ 0x1bd85a2a,
+  game.objects.flatMap(o => [o.question, o.review?.question]).filter(Boolean));
 const Wd = makeWorld([...buildBoxes(), ...deviceBoxes(arr.spec)]);
 const body = makeBody(START.x, START.y, START.z);
 $('hud').textContent = `seed ${seed}`;
@@ -92,6 +97,40 @@ function label(text, color = '#fff3dc', bg = 'rgba(40,30,22,.85)') {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
   s.scale.set(0.24, 0.06, 1); s.renderOrder = 5;
   return s;
+}
+
+// 내 방에 놓인 하나의 장난감 병정 세트. 실제 높이 20cm, 초록색 플라스틱.
+let soldierVisual = null, soldierTag = null, soldierButton = null;
+try {
+  const model = (await loadModel('house/toy-soldiers')).scene.clone();
+  soldierVisual = new THREE.Group();
+  soldierVisual.name = 'toy-soldiers';
+  soldierTag = label('장난감 병정');
+  soldierTag.position.y = .27;
+  soldierTag.material.depthTest = true;
+  soldierVisual.add(model, soldierTag);
+  scene.add(soldierVisual);
+  syncSoldierScene();
+} catch (error) {
+  console.warn('장난감 병정 모형을 불러오지 못했어요.', error);
+}
+function syncSoldierScene() {
+  if (!soldierVisual) return;
+  const at = soldiers.at;
+  soldierVisual.visible = !!at;
+  if (at) {
+    soldierVisual.position.set(at.x, at.y + .015, at.z);
+    soldierVisual.rotation.y = at.yaw;
+  }
+}
+function refreshSoldierButton() {
+  if (!soldierButton) return;
+  const text = soldiers.at ? '놓아둠' : soldiers.cooldownT > 0 ? Math.ceil(soldiers.cooldownT) + '초 뒤 사용' : '병정 세트';
+  if (soldierButton.dataset.label === text) return;
+  soldierButton.dataset.label = text;
+  soldierButton.querySelector('.soldierText').textContent = text;
+  soldierButton.classList.toggle('away', !!soldiers.at || soldiers.cooldownT > 0);
+  soldierButton.setAttribute('aria-label', '장난감 병정 세트 · ' + text);
 }
 
 // 비키가 학생을 발견하면 머리 위에 잠깐 느낌표 (멈춰 바라본 뒤 쫓아온다는 신호)
@@ -207,7 +246,19 @@ function updateStatus() {
   const hearts = $('hearts');
   hearts.innerHTML = Array.from({ length: MAX_HEARTS }, (_, i) => `<svg viewBox="0 0 24 22" class="${game.hearts >= i + 1 ? 'full' : game.hearts > i ? 'half' : ''}"><path d="M12 21C9 19 1.5 14 1.5 7.5A5.3 5.3 0 0 1 12 5a5.3 5.3 0 0 1 10.5 2.5C22.5 14 15 19 12 21z"/></svg>`).join('');
   if (game.shield) hearts.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" class="shield"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/></svg>');
-  $('items').innerHTML = '';
+  const items = $('items');
+  items.innerHTML = '';
+  soldierButton = null;
+  if (soldierVisual && soldiers.owned) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'soldiers';
+    b.innerHTML = '<span class="ico" aria-hidden="true">🪖</span><span class="soldierText"></span><small class="hotkey">(G)</small>';
+    b.onclick = e => { e.stopPropagation(); useToySoldiers(); };
+    items.append(b);
+    soldierButton = b;
+    refreshSoldierButton();
+  }
   dress.petDoor.lock.material.color.setHex(game.items.has('tool') && game.flags.has('npc') ? 0x5fd07a : 0xe0503a); // 펫도어 잠금 표시
   drawParts();
 }
@@ -452,6 +503,7 @@ function lookTarget() {
     if (d < range && d < bd && (d < 0.15 || (dx * fx + dz * fz) / d > 0.7)) { best = t; bd = d; }
   };
   for (const o of game.objects) { if (o.kind === 'furniture' ? o.picked : o.solved) continue; consider(o, o.x, o.y, o.z, 0.55); }
+  if (soldierVisual && soldiers.at) consider({ kind: 'toySoldiers' }, soldiers.at.x, soldiers.at.y, soldiers.at.z, SOLDIERS.pick);
   for (const n of npcs) consider(n, n.at[0], n.at[1], n.at[2], 0.6);
   consider({ kind: 'pet' }, PET_DOOR.front[0], PET_DOOR.y, PET_DOOR.front[1], 0.5);
   if (!best && dog.canPet(body)) {
@@ -496,9 +548,44 @@ function interact() {
     if (message) warn(message);
     return;
   }
+  if (t.kind === 'toySoldiers') return interactSoldiers();
   if (t.kind === 'pet') return petDoor();
   if (t.role) return talkToHouseNpc(t);
   investigate(t);
+}
+function interactSoldiers() {
+  if (!soldiers.owned) {
+    openUI();
+    return ui.askCurriculumExhibit({
+      title: '장난감 병정 · 교과 퀴즈',
+      credit: '교과 문제 두 개를 맞히면 병정 세트를 얻어요.',
+      study: soldierStudy, onClose: closeUI,
+      onPass() {
+        if (unlockSoldiers(soldiers)) {
+          game.items.add(SOLDIERS.id);
+          syncSoldierScene(); sfx.pick(); updateStatus();
+        }
+        return { reward: '병정 세트를 얻었어요! 아이템 버튼(G)으로 내려놓으면 비키누나가 5초 동안 멈춰요. 다시 주워서 사용할 수 있어요.' };
+      },
+    });
+  }
+  if (pickSoldiers(soldiers, body)) {
+    game.items.add(SOLDIERS.id);
+    syncSoldierScene(); sfx.pick(); updateStatus();
+    warn('병정 세트를 다시 주웠어요.', 1.8);
+  }
+}
+function useToySoldiers() {
+  if (!canAct() || ride || !soldierVisual || !soldiers.owned) return;
+  if (soldiers.at) return warn('병정 세트를 내려놓았어요. 가까이 가서 다시 주워요.', 2.2);
+  if (!canDropSoldiers(soldiers)) return warn('병정 세트는 ' + Math.ceil(soldiers.cooldownT) + '초 뒤 다시 사용할 수 있어요.', 1.8);
+  const [fx, fz] = face();
+  const spot = soldierDropSpot(Wd, body, fx, fz);
+  if (!spot) return warn('평평하고 빈 바닥에서 병정 세트를 내려놓아요.', 1.8);
+  if (!dropSoldiers(soldiers, spot, chasers)) return;
+  game.items.delete(SOLDIERS.id);
+  syncSoldierScene(); updateStatus(); sfx.open();
+  warn('비키누나가 5초 동안 멈췄어요!', 3.0);
 }
 function talkToHouseNpc(npc) {
   openUI();
@@ -527,6 +614,7 @@ addEventListener('keydown', e => {
   keys.add(e.code);
   if (!controls.isLocked) return;
   if (e.code === 'KeyE' && !e.repeat) interact();
+  if (e.code === 'KeyG' && !e.repeat) useToySoldiers();
   if ((e.code === 'KeyQ' || e.code === 'KeyC') && !e.repeat) useContext();
   if (e.code === 'Space' && !e.repeat) jumpReq = true;
 });
@@ -552,6 +640,10 @@ function drawMap() {
     mg.beginPath(); mg.arc(o.x * MS, o.z * MS, 7, 0, 7); mg.fillStyle = o.solved ? '#9bd3a2' : o.kind === 'key' ? '#e06a5a' : '#5fd0c4'; mg.fill();
   }
   for (const n of npcs) if (levelOf(n.at[1]) === lv) { mg.beginPath(); mg.arc(n.at[0] * MS, n.at[2] * MS, 5, 0, 7); mg.fillStyle = n.required ? '#ffe9a8' : '#c8d0ff'; mg.fill(); }
+  if (soldierVisual && soldiers.at && levelOf(soldiers.at.y) === lv) {
+    mg.beginPath(); mg.arc(soldiers.at.x * MS, soldiers.at.z * MS, 5, 0, Math.PI * 2);
+    mg.fillStyle = '#9bdf79'; mg.fill(); mg.strokeStyle = '#244e26'; mg.stroke();
+  }
   if (lv === 'G') { mg.fillStyle = '#ffe9a8'; mg.fillRect(0, 6.8 * MS, 6, 0.4 * MS); }
   mg.save(); mg.translate(body.x * MS, body.z * MS); mg.rotate(-camera.rotation.y);
   mg.beginPath(); mg.moveTo(0, -12); mg.lineTo(10, 10); mg.lineTo(-10, 10); mg.closePath();
@@ -658,6 +750,7 @@ function frame(now) {
     if (active) {
       // PC 포인터 잠금이 돌아올 때까지 추격과 보호 시간은 멈춰 둠
       const room = roomAt(body.x, body.y, body.z);
+      tickSoldiers(soldiers, dt);
       const hit = stepChasers(chasers, { x: body.x, y: body.y, z: body.z, hidden: !!ride || room?.safe }, dt);
       if (hit && invuln <= 0 && !ride && !room?.safe) takeHit(hit);
       else invuln = Math.max(0, invuln - dt);
@@ -686,6 +779,12 @@ function frame(now) {
   }
   // 표시: 기물 표지(가까운 것만), 버튼 글자
   const t = active && !ride ? lookTarget() : null;
+  if (soldierVisual) {
+    const at = soldiers.at;
+    soldierVisual.visible = !!at && Math.abs(at.y - body.y) < 1.2;
+    soldierTag.visible = !!at && Math.hypot(at.x - body.x, at.z - body.z) < 1.6;
+  }
+  refreshSoldierButton();
   for (const o of game.objects) {
     const mk = markers[o.id], done = o.kind === 'furniture' ? o.picked : o.solved;
     const d = Math.hypot(mk.g.position.x - body.x, mk.g.position.z - body.z);
@@ -706,7 +805,8 @@ function frame(now) {
   let label = '조사하기';
   heart.visible = t?.kind === 'sawol' || dog.petT > 0;
   if (heart.visible) heart.position.y = (dog.petT > 0 ? .5 : .65) + .016*Math.sin(now*.005);
-  if (t?.kind === 'sawol') label = '쓰다듬기';
+  if (t?.kind === 'toySoldiers') label = soldiers.owned ? '병정 줍기' : '병정 조사';
+  else if (t?.kind === 'sawol') label = '쓰다듬기';
   else if (t?.role) label = '말 걸기'; else if (t?.kind === 'pet') label = '펫도어'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = '재료 줍기';
   actBtn.textContent = label;
   actBtn.style.display = t && TOUCH ? 'block' : 'none';
@@ -734,7 +834,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 const NORENDER = params.has('debug') && params.has('norender');
-if (params.has('debug')) window.__h = { dog, scene, renderer, game, body, Wd, chasers, npcs, arr, investigate, petDoor, rideStart, useContext, interact, tilt, get ride() { return ride; }, camera, lean, keys, setLook, session };
+if (params.has('debug')) window.__h = { dog, scene, renderer, game, body, Wd, chasers, npcs, arr, soldiers, soldierStudy, soldierVisual, useToySoldiers, investigate, petDoor, rideStart, useContext, interact, tilt, get ride() { return ride; }, camera, lean, keys, setLook, session };
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 resize();
