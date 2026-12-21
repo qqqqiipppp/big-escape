@@ -35,6 +35,7 @@ import { walkable, flowField, createMonster, stepMonster, repelMonster, alertLur
 import * as ui from './ui.js?v=attic-exhibits';
 import { makeObject, makeTable, makeNote, makeSeal, makeDecor, makeSetRoom, makeRockingHorse, roomPoint } from './objects.js';
 import { placeCreatures, webAt, stepDust, sweepDust, dustHit, stepMice, makeTrap, WEB_SLOW, DUST_HURT } from './creatures.js';
+import { makeAtticMouse, makeAtticSpider, makeAtticWeb } from './attic-creature-models.js';
 import { dollForDifficulty } from './doll-variants.js';
 import { plushMaterial } from './doll-plush.js';
 import { makeSquirrelDoll } from './doll-squirrel.js';
@@ -474,7 +475,6 @@ if (armor) {
   scene.add(armor.group);
   lv.solids.push({ x: armor.x, z: armor.z, r: 0.42 });
 }
-const webWallTex = decalTex('web-wall'), webFloorTex = decalTex('web-floor'); // 07-creatures-polish.md
 const NB = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 for (const w of cr.webs) { // 벽에 걸린 줄 1.05 × 0.85 + 바닥 줄 0.85 × 0.55
   const cx = w.cell % lv.size, cy = Math.floor(w.cell / lv.size);
@@ -482,14 +482,13 @@ for (const w of cr.webs) { // 벽에 걸린 줄 1.05 × 0.85 + 바닥 줄 0.85 �
   const g = new THREE.Group();
   g.position.set(w.x + dir[0] * 1.49, 0, w.z + dir[1] * 1.49);
   g.rotation.y = Math.atan2(-dir[0], -dir[1]);
-  const mat = new THREE.MeshBasicMaterial({ map: webWallTex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
-  const fmat = new THREE.MeshBasicMaterial({ map: webFloorTex, transparent: true, opacity: 0.75, depthWrite: false }); // 바닥 줄은 길을 가리지 않게 연하게
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.85), mat); wall.position.set(0.3, 1.1, 0.01);
-  const floorW = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.55), fmat); floorW.rotation.x = -Math.PI / 2; floorW.position.set(-0.2, 0.01, 0.6);
-  const spider = new THREE.Group(); // 거미 0.23 × 0.10 × 0.24
-  const sb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), lam(0x504741)); spider.add(sb);
-  const sh = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), lam(0x504741)); sh.position.y = 0.065; spider.add(sh);
-  for (let k = 0; k < 8; k++) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.018, 0.026), lam(0x68605a)); const s = k < 4 ? -1 : 1; leg.position.set(s * 0.07, (k % 4 - 1.5) * 0.03, 0); leg.rotation.z = s * 0.3; spider.add(leg); }
+  const wallWeb = makeAtticWeb(1.05, .85, (seed ^ w.cell ^ 0x5101) >>> 0);
+  const floorWeb = makeAtticWeb(.85, .55, (seed ^ w.cell ^ 0x8369) >>> 0, .75);
+  const { group: wall, material: mat } = wallWeb;
+  const { group: floorW, material: fmat } = floorWeb;
+  wall.rotation.x = Math.PI / 2; wall.position.set(.3, 1.1, .01);
+  floorW.position.set(-.2, .002, .6);
+  const spider = makeAtticSpider(TOUCH); // 실제 체모, 마디가 있는 다리 여덟 개
   spider.position.set(0.3, 1.2, 0.03);
   g.add(wall, floorW, spider);
   scene.add(g);
@@ -504,7 +503,7 @@ cr.dusts.forEach((d, index) => {
 // 생쥐 여러 마리 (11-3d-quality.md 2차 모형) · 쥐덫은 하나(놓았다 다시 가져가 또 씀)
 const mouseMeshes = new Map();
 const mouseMesh = mo => {
-  if (!mouseMeshes.has(mo)) { const md = buildModel('mouse'); scene.add(md.root); mouseMeshes.set(mo, md.root); }
+  if (!mouseMeshes.has(mo)) { const mesh = makeAtticMouse(TOUCH); scene.add(mesh); mouseMeshes.set(mo, mesh); }
   return mouseMeshes.get(mo);
 };
 let trap = null, trapMesh = null;
@@ -560,6 +559,7 @@ function updateCreatures(dt, now, sheltered) {
   for (const w of cr.webs) if (w.alive) { // 거미가 줄 근처를 천천히 돎
     w.phase += dt * 0.25;
     w.spider.position.set(0.3 + Math.cos(w.phase) * 0.3, 1.1 + Math.sin(w.phase) * 0.25, 0.03);
+    w.spider.rotation.z = Math.atan2(.3 * Math.sin(w.phase), .25 * Math.cos(w.phase));
   }
   for (const f of fade) { f.t -= dt; f.mat.opacity = Math.max(0, f.t / 0.3) * f.from; }
   const pc = Math.floor(camera.position.z / CELL) * lv.size + Math.floor(camera.position.x / CELL);
@@ -781,7 +781,7 @@ let exhibits;
 {
   const cellPt = i => ({ x: (i % lv.size + 0.5) * CELL, z: (Math.floor(i / lv.size) + 0.5) * CELL });
   const avoid = [...notes.map(o => o.front), ...cr.webs, ...cr.dusts, ...cr.quiz, ...(armor ? [armor] : []), cellPt(bogusSpawn), cellPt(otterSpawn), ...monsters.map(e => e.m), { x: (lv.start.x + 0.5) * CELL, z: (lv.start.y + 0.5) * CELL }];
-  exhibits = addAtticExhibits({ scene, lv, cell: CELL, cells: cr.cells, roomWall, avoid, seed, pietaModel: await pietaAsset });
+  exhibits = await addAtticExhibits({ scene, lv, cell: CELL, cells: cr.cells, roomWall, avoid, seed, pietaModel: await pietaAsset });
   const assigned = game.objects.flatMap(o => [o.question, o.review?.question]).filter(Boolean);
   if (exhibits.mona) {
     carveMonaRecess(exhibits.mona);

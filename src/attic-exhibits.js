@@ -7,6 +7,7 @@ import { makePumpkin, PUMPKIN_RADIUS } from './pumpkin-model.js';
 import { CHAGALL_POEM } from './attic-poems.js';
 import { makeMonaSafe } from './mona-safe.js';
 import { displayPieta, pickPietaSpot } from './pieta-exhibit.js';
+import { loadArtworkTexture, waitForArtworkTextures } from './artwork-textures.js';
 
 const PANELS = [
   { id: 'friend', title: '친구의 초상', artist: '구본웅', year: '1935년', ratio: 621 / 756,
@@ -35,7 +36,7 @@ const PANELS = [
     description: '마름모 무늬 옷을 입은 곡예사 곁에 아이와 개가 서 있어요. 아이가 개의 머리에 얹은 손과 조용한 푸른색 배경을 살펴보세요.' },
   { id: 'mask-series-no-26', title: '가면 시리즈 1998 No. 26', artist: '쩡판즈', year: '1998년', ratio: 1320 / 1140,
     description: '노란 양복을 입은 사람이 분홍색 틀을 바라봐요. 틀 안에는 가면을 쓴 인물과 바닷가의 개가 함께 보여요. 그 틀이 거울인지 그림인지 상상해 보세요.' },
-  { id: 'the-snail', title: '달팽이', artist: '앙리 마티스', year: '1953년', ratio: 1188 / 1200, curriculum: true,
+  { id: 'the-snail', file: 'the-snail.png', fallbackFile: 'the-snail.webp', title: '달팽이', artist: '앙리 마티스', year: '1953년', ratio: 1188 / 1200, curriculum: true,
     description: '색칠한 종이를 오려 붙였어요. 네모난 색 조각을 따라가면 달팽이 껍데기처럼 빙 도는 모양이 보여요.' },
   { id: 'inwangjesaekdo', file: 'inwangjesaekdo.png', title: '인왕제색도', artist: '정선', year: '1751년', ratio: 1000 / 571, curriculum: true,
     description: '비가 갠 뒤의 인왕산이에요. 짙은 먹으로 그린 바위와 산허리를 감싸는 옅은 안개를 비교해 보세요.' },
@@ -47,6 +48,18 @@ const PANELS = [
 const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const framedSize = .92 * 1.1; // 기존 복도 명화 액자의 긴 변 0.92m
 const loader = new T.TextureLoader();
+let loadingTexture, failedTexture;
+function artworkStatusTexture(failed=false) {
+  if (failed ? failedTexture : loadingTexture) return failed ? failedTexture : loadingTexture;
+  const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 512;
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#d5cdb8'; context.fillRect(0, 0, 512, 512);
+  context.font = 'bold 24px sans-serif'; context.textAlign = 'center'; context.textBaseline = 'middle'; context.fillStyle = '#554b3c';
+  context.fillText(failed ? '그림을 불러오지 못했어요' : '그림 불러오는 중…', 256, 256);
+  const texture = new T.CanvasTexture(canvas); texture.colorSpace = T.SRGBColorSpace;
+  if (failed) failedTexture = texture; else loadingTexture = texture;
+  return texture;
+}
 
 export function pickExhibitWalls(lv, cells, cell, roomWall, avoid, seed) {
   const random = makeRng((seed ^ 0x41a70) >>> 0);
@@ -84,13 +97,28 @@ function artPanel(panel, assetRoot) {
     liner.position.z = .030;
     group.add(liner);
   }
-  const map = loader.load(new URL(panel.file || panel.id + '.webp', assetRoot).href);
-  map.colorSpace = T.SRGBColorSpace;
-  map.anisotropy = 4;
-  const painting = new T.Mesh(new T.PlaneGeometry(width, height), new T.MeshBasicMaterial({ map }));
-  painting.position.z = panel.mural ? 0 : .035;
+  const file = panel.file || panel.id + '.webp';
+  const originalUrl = new URL(file, assetRoot);
+  const fallbackUrl = new URL(panel.fallbackFile || file, assetRoot);
+  fallbackUrl.searchParams.set('v', 'artwork-retry-2');
+  const material = new T.MeshBasicMaterial({ map: artworkStatusTexture() });
+  const painting = new T.Mesh(new T.PlaneGeometry(width, height), material);
+  // Keep the image well above the liner, even on low-precision mobile depth
+  // buffers; the actual image is never hidden by the brass/wood backing.
+  painting.position.z = panel.mural ? 0 : .043;
   group.add(painting);
-  return { group, width, height };
+  const loaded = loadArtworkTexture([originalUrl.href, fallbackUrl.href], url => loader.loadAsync(url)).then(map => {
+    if (!map) {
+      material.map = artworkStatusTexture(true);
+      console.warn('Artwork image could not be loaded:', panel.id);
+    } else {
+      map.colorSpace = T.SRGBColorSpace;
+      map.anisotropy = 4;
+      material.map = map;
+    }
+    material.needsUpdate = true;
+  });
+  return { group, width, height, loaded };
 }
 
 // Centre the sculpture between four open corridor tiles. Their centre lines
@@ -119,10 +147,10 @@ export function pickSculptureSpot(lv, cells, cell, avoid, seed, other, separatio
 export const pickBalloonSpot = (lv, cells, cell, avoid, seed) =>
   pickSculptureSpot(lv, cells, cell, avoid, seed);
 
-export function addAtticExhibits({ scene, lv, cell, cells, roomWall, avoid, seed, pietaModel }) {
+export async function addAtticExhibits({ scene, lv, cell, cells, roomWall, avoid, seed, pietaModel }) {
   const assetRoot = new URL('../assets/exhibits/', import.meta.url);
   const displays = pickExhibitWalls(lv, cells, cell, roomWall, avoid, seed);
-  const targets = [];
+  const targets = [], artworkLoads = [];
   let mona;
   const busy = [...avoid, ...displays];
   const spot = pickBalloonSpot(lv, cells, cell, busy, seed);
@@ -131,7 +159,8 @@ export function addAtticExhibits({ scene, lv, cell, cells, roomWall, avoid, seed
     pickSculptureSpot(lv, cells, cell, busy, pumpkinSeed, spot, cell * 2);
   for (const { x, z, wall: [dx, dz], panel } of displays) {
     const wallDistance = cell / 2 - .014;
-    const { group, width, height } = artPanel(panel, assetRoot);
+    const { group, width, height, loaded } = artPanel(panel, assetRoot);
+    artworkLoads.push(loaded);
     const yaw = Math.atan2(-dx, -dz);
     if (panel.safe) {
       const model = makeMonaSafe(group, width + .10, height + .10, seed);
@@ -179,5 +208,6 @@ export function addAtticExhibits({ scene, lv, cell, cells, roomWall, avoid, seed
   }
   const pietaSpot = pietaModel && pickPietaSpot(lv, cells, cell, roomWall, busy, [spot, pumpkinSpot].filter(Boolean), seed);
   if (pietaSpot) targets.push(displayPieta(scene, pietaModel, lv.solids, pietaSpot));
+  await waitForArtworkTextures(artworkLoads);
   return { targets, displays, spot, pumpkinSpot, pietaSpot, mona };
 }
