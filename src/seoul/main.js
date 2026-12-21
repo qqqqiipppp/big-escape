@@ -1,3 +1,5 @@
+import { BOX, vectorSet } from './vector.js';
+import { vectorModels } from './vector-model.js';
 import { landscape } from './landscape.js';
 import { summerStreet,summerRoom,syncClocks,updateClocks } from './summer88.js';
 import { alley } from './alley88.js';
@@ -55,6 +57,68 @@ const rnd = makeRng(seed ^ 0x5e01);
 const arr = arrange(seed);
 const game = setupGameFrom(arr.spec.map(b => ({ ...b, subs: b.subs.map(s => ({ ...s })) })), cfg.pack, seed, cfg.diff, { gameTheme: 'seoul', scope: cfg.scope });
 const town = makeTown();
+const vector = vectorSet(cfg, game);
+let figures, vectorButton;
+function installDisplay(g) {
+  figures = vectorModels();
+  const { pack, live, toy } = figures;
+  const shelf = new THREE.Mesh(new THREE.BoxGeometry(.32,.042,.22),
+    new THREE.MeshStandardMaterial({color:0x805331}));
+  shelf.position.set(BOX.x,1.035,BOX.z-.048);
+  pack.position.set(BOX.x,1.056,BOX.z);
+  const tag = label('벡터맨 세트','#ffda79');
+  tag.material.depthTest=true;
+  tag.position.y=.49;
+  pack.add(tag);
+  g.add(shelf,pack);
+  const pickup=label('피규어 줍기','#ffda79');
+  pickup.position.y=.35; pickup.material.depthTest=true;
+  pickup.scale.set(.69,.17,1);
+  toy.add(pickup);
+  live.visible=toy.visible=false;
+  scene.add(live,toy);
+}
+function vectorCaption(){
+  if(vector.seconds) return Math.ceil(vector.seconds)+'초';
+  if(vector.at) return '줍기';
+  return vector.cooldown ? Math.ceil(vector.cooldown)+'초' : '소환';
+}
+function refreshVector(dt){
+  if(!figures) return;
+  if(vector.tick(dt)) warn('소환한 자리에 피규어가 남았어요. 가까이 가서 주워요.');
+  const {pack,live,toy,robot}=figures;
+  pack.visible=!vector.owned;
+  const at=vector.at, show=at && town.place===at.place && !town.transit && !ending;
+  live.visible=!!show && vector.seconds>0;
+  toy.visible=!!show && !vector.seconds;
+  if(show){
+    const root=vector.seconds?live:toy;
+    root.position.set(at.x,at.place==='out'?heightAt(at.x,at.z):0,at.z);
+    root.rotation.y=at.yaw;
+    robot.position.y=1.39+.026*Math.sin(vector.seconds*3);
+  }
+  if(vectorButton && vectorButton.textContent!==vectorCaption()) vectorButton.textContent=vectorCaption();
+}
+function useVector(){
+  if(!canAct() || !vector.owned) return;
+  if(vector.seconds) return warn('망태할배가 멈춰 있어요.');
+  if(vector.at) return warn(placeName(vector.at.place)+'에 놓인 피규어를 다시 주워요.');
+  if(town.bike.riding) return warn('자전거에서 내려 소환해요.');
+  if(vector.cooldown) return warn(vectorCaption()+' 뒤에 다시 소환할 수 있어요.');
+  if(!vector.summon(town,P,boxesHere(),...face(),chasers)) return warn('조금 더 넓은 곳에서 소환해요.');
+  sfx.pick(); updateStatus(); refreshVector(0);
+  warn('타이거와 포우 등장! 망태할배가 10초 동안 멈춰요.');
+}
+function openVector(){
+  openUI();
+  ui.askCurriculumExhibit({
+    title:'벡터맨 타이거와 포우',credit:'두 문제를 맞히면 문방구 피규어 세트를 얻어요.',
+    study:vector.study,onClose:closeUI,onPass(){
+      if(vector.unlock()){ sfx.pick(); updateStatus(); refreshVector(0); }
+      return {reward:'타이거와 포우를 소환하면 망태할배가 10초 동안 멈춰요. 남은 피규어를 주우면 소환 시점부터 30초 뒤 다시 쓸 수 있어요.'};
+    }
+  });
+}
 $('hud').textContent = `seed ${seed}`;
 const again = s => { const q = new URLSearchParams(location.search); s ? q.set('seed', s) : q.delete('seed'); return `${location.pathname}?${q}`; };
 const P = { x: START.x, z: START.z, vx: 0, vz: 0 }; // 플레이어 (지금 장소의 좌표)
@@ -159,6 +223,7 @@ async function buildInterior(id) {
   syncClocks(room);
   room.position.set(I.w / 2,0,I.d / 2);
   g.add(room);
+  if(id==='stationery') installDisplay(g);
   const prop = room.getObjectByName(I.action);
   const start = prop.position.clone();
   const trainDoor = room.getObjectByName('TrainDoor');
@@ -293,6 +358,16 @@ function updateStatus() {
   if (game.shield) hearts.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" class="shield"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/></svg>');
   $('items').innerHTML = '';
   if (town.bike.owned) { const b = document.createElement('button'); b.className = 'bike' + (town.bike.riding ? ' on' : ''); b.innerHTML = `<span class="ico">🚲</span><span>${town.bike.riding ? '내리기' : '자전거'}<small class="hotkey"> (B)</small></span>`; b.onclick = e => { e.stopPropagation(); toggleBike(); }; $('items').append(b); }
+  if(vector.owned){
+    const button=document.createElement('button');
+    button.style.right='416px';
+    button.title='벡터맨 타이거와 포우';
+    button.innerHTML='<span style="font-size:16px;color:#ffcd70">벡터맨</span><span><b></b><small class="hotkey"> V</small></span>';
+    vectorButton=button.querySelector('b');
+    vectorButton.textContent=vectorCaption();
+    button.onclick=e=>{ e.stopPropagation(); useVector(); };
+    $('items').append(button);
+  }
   const tf = town.tiffin;
   if (tf.owned) { const b = document.createElement('button'); b.className = 'tiffin' + (tf.at ? ' away' : ''); b.innerHTML = `<span class="ico"><svg viewBox="0 0 32 32" width="34" height="34"><path d="M8 10V5H24V10" stroke="#bdbcb3" fill="none" stroke-width="3"/><rect x="3" y="9" width="26" height="22" fill="#d4d0c0" stroke="#80817a" stroke-width="2"/><g font-size="9" font-weight="bold" fill="#9e221c"><text x="6" y="18">신</text><text x="6" y="27">속</text><text x="17" y="20">배</text><text x="17" y="29">달</text></g></svg></span><span>${tf.at ? '놓아둠' : '철가방'}<small class="hotkey"> (G)</small></span>`; b.onclick = e => { e.stopPropagation(); useTiffin(); }; $('items').append(b); }
   if (soot.active && !TOUCH) { const b = document.createElement('button'); b.className = 'wipe' + (wipeMode ? ' on' : ''); b.innerHTML = `<span class="ico">🧽</span><span>${wipeMode ? '그만' : '닦기'}<small class="hotkey"> (Q)</small></span>`; b.onclick = e => { e.stopPropagation(); soot.togglePc(); }; $('items').append(b); }
@@ -518,6 +593,10 @@ const face = () => { const y = camera.rotation.y; return [-Math.sin(y), -Math.co
 function lookTarget() {
   const [fx, fz] = face(); let best = null, bd = Infinity;
   const consider = (t, x, z, range) => { if (!sameSpace(INTERIORS[town.place],P,x,z)) return; const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz); if (d < range && d < bd && (d < 0.5 || (dx * fx + dz * fz) / d > 0.6)) { best = t; bd = d; } };
+  if(!town.bike.riding && !vector.seconds && vector.at?.place===town.place){
+    consider({kind:'vectorPick'},vector.at.x,vector.at.z,1.5);
+    if(best) return best;
+  }
   if (town.place === 'out') {
     for (const b of BUILDINGS) if (b.enter) { const p = doorPoint(b); consider({ kind: 'door', b }, p.x, p.z, 2.0); }
     if (town.bike.riding) return best ? { kind: 'dismount', b: best.b } : null;
@@ -539,6 +618,8 @@ function lookTarget() {
   for (const o of game.objects) if (o.room === town.place && !(o.kind === 'furniture' ? o.picked : o.solved)) consider(o, o.x, o.z, o.kind === 'furniture' ? 1.4 + Math.max(o.size[0], o.size[1]) / 2 : 1.4);
   for (const n of npcsIn(town.place)) consider(n, n.at[0], n.at[1], 2.0);
   if (town.tiffin.at?.place === town.place) consider({ kind: 'tiffin' }, town.tiffin.at.x, town.tiffin.at.z, TIFFIN.pick);
+  if(town.place==='stationery' && !vector.owned)
+    consider({kind:'vectorBox'},BOX.x,BOX.z,1.65);
   if (I.train && P.x > I.split) consider({ kind: 'train' }, TRAIN_DOOR.x, TRAIN_DOOR.z, 1.6);
   return best;
 }
@@ -569,6 +650,14 @@ function rewardQuiz(id){
 function interact() {
   if (!canAct()) return;
   const t = lookTarget(); if (!t) return;
+  if(t.kind==='vectorBox') return openVector();
+  if(t.kind==='vectorPick'){
+    if(vector.pick(town.place,P)){
+      refreshVector(0); updateStatus(); sfx.pick();
+      warn(vector.cooldown?'피규어를 주웠어요. '+vectorCaption()+' 뒤 소환 가능해요.':'피규어를 주웠어요. 다시 소환할 수 있어요.');
+    }
+    return;
+  }
   if (t.kind === 'dismount') return toggleBike();
   if (t.kind === 'eve') return eve.pet(); // [6-D]
   if (t.kind === 'tiffin') return takeTiffin();
@@ -583,6 +672,7 @@ addEventListener('keydown', e => {
   keys.add(e.code);
   if (!controls.isLocked) return;
   if (e.code === 'KeyE' && !e.repeat) interact();
+  if(e.code==='KeyV' && !e.repeat) useVector();
   if (e.code === 'KeyB' && !e.repeat) toggleBike();
 });
 // ---------- 철가방 ----------
@@ -774,6 +864,7 @@ function frame(now) {
     wispFx.burst.scale.setScalar(.62 + flash * 1.35);
     wispMesh.tick(active ? dt : 0);
   }
+  refreshVector(active?dt:0);
   if (active) tickTiffin(town.tiffin, dt);
   { const at = town.tiffin.at; tiffinMesh.visible = !!at && at.place === town.place && !town.transit && !ending; if (tiffinMesh.visible) { tiffinMesh.position.set(at.x, at.place === 'out' ? heightAt(at.x, at.z) : 0, at.z); tiffinMesh.rotation.y = at.yaw || 0; } }
   briqMesh.visible = town.place === 'out' && !briq.gone && !ending;
@@ -798,7 +889,9 @@ function frame(now) {
   if (heart.visible) heart.position.y = .59 + .014*Math.sin(now*.004);
   updateMarkers(now);
   let label = '조사하기';
-  if (t?.kind === 'dismount') label = '입구 · 자전거 내리기';
+  if(t?.kind==='vectorBox') label='벡터맨 상자 살펴보기';
+  else if(t?.kind==='vectorPick') label='피규어 줍기';
+  else if (t?.kind === 'dismount') label = '입구 · 자전거 내리기';
   else if (neighborsOutside.includes(t) || t === FRIEND_NPC) label = t.label+' · 말 걸기';
   else if (t?.kind === 'eve') label = '쓰다듬기'; else if (t?.kind === 'tiffin') label = '철가방 줍기'; else if (t?.kind === 'door') label = `들어가기`; else if (t?.kind === 'exit') label = '나가기'; else if (t?.kind === 'train') label = '기차 타기'; else if (t?.role) label = '말 걸기'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = t.item+' 줍기';
   actBtn.textContent = label; actBtn.style.display = t && TOUCH ? 'block' : 'none';
@@ -848,4 +941,4 @@ addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
 
-if (params.has('debug')) window.__s = {stats,skip: m => { startTime -= m * 60000; }, friend,cheolsu,wisp,useTiffin,tiffinMesh,talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
+if (params.has('debug')) window.__s = {vector,useVector,stats,skip: m => { startTime -= m * 60000; }, friend,cheolsu,wisp,useTiffin,tiffinMesh,talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
