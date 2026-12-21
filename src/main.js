@@ -669,17 +669,13 @@ function showArtwork(exhibit) {
 }
 
 function monaInteraction(safe) {
-  const { model, study, diary } = safe;
-  quietHere();
-  if (model.ready) {
-    if (!game.items.has('teacherDiary')) {
-      game.items.add('teacherDiary');
-      model.book.visible = false;
-      sfx.pick();
-    }
-    return ui.teacherDiary(diary, closeUI);
+  const { model, study } = safe;
+  if (model.started) {
+    if (model.toggle()) sfx.safeClick();
+    return;
   }
-  if (model.started) return closeUI();
+  openUI();
+  quietHere();
   const finish = () => {
     if (study.passed && model.open()) sfx.safeClick();
     closeUI();
@@ -689,6 +685,13 @@ function monaInteraction(safe) {
     onPass: () => ({ reward: '두 문제를 맞혀서 금고의 잠금이 풀렸어요!', then: ['금고 열기', finish] }),
   });
   return ui.artworkInfo(safe, closeUI, ['교과 퀴즈 풀기', solve]);
+}
+
+function readMonaDiary(safe) {
+  if (!safe.model.ready) return;
+  openUI();
+  quietHere();
+  return ui.teacherDiary(safe.diary, closeUI);
 }
 
 // ---------- 갑옷 아저씨와 토벌봉 ----------
@@ -784,6 +787,7 @@ let exhibits;
     carveMonaRecess(exhibits.mona);
     exhibits.mona.study = makeExhibitStudy(pack, diff, seed, assigned);
     exhibits.mona.diary = makeTeacherDiary(cfg.grade ?? Number(cfg.unitId[1]), seed);
+    exhibits.mona.diaryTarget = { kind: 'monaDiary', safe: exhibits.mona };
   }
   const exhibitSeed = makeRng((seed ^ 0x7618210b) >>> 0);
   for (const exhibit of exhibits.targets) {
@@ -922,13 +926,14 @@ function investigate(o) {
   if (o.kind === 'armor') return armorQuiz();
   if (o.kind === 'furniture' && o.solved && !o.picked) return pickPart(o);
   if (o.kind === 'pickup' && o.item === 'doll' && placedDoll) return pickUp(o, true);
+  if (o.kind === 'monaSafe') return monaInteraction(o);
+  if (o.kind === 'monaDiary') return readMonaDiary(o.safe);
   openUI();
   if (o.kind === 'pickup') return pickUp(o);
   if (o.kind === 'note') return ui.storyNote(o.n + 1, NOTE_TEXT.length, NOTE_TEXT[o.n], closeUI);
   if (o.kind === 'web' || o.kind === 'dust' || o.kind === 'trap') return useOnCreature(o);
   if (o.kind === 'quiz') return corridorQuiz(o);
   if (o.kind === 'artInfo' || o.kind === 'artStudy') return showArtwork(o);
-  if (o.kind === 'monaSafe') return monaInteraction(o);
   if (o.kind === 'exhibit') return exhibitQuiz(o);
   if (o.kind === 'final') {
     if (!game.items.has('key')) return ui.message('탈출 문', '문이 잠겨 있어요.\n열쇠가 필요해요.', '확인', closeUI);
@@ -1048,9 +1053,17 @@ function targetObject() {
   if (trap) consider(trap, trap.x, trap.z, 0.7);
   for (const q of cr.quiz) consider(q, q.front.x, q.front.z, COS25);
   for (const o of exhibits.targets) {
-    if (o.kind === 'monaSafe' && o.model.started && !o.model.ready) continue;
-    if (Math.hypot(o.front.x - camera.position.x, o.front.z - camera.position.z) < bestD &&
-        corridorSight(monsterOk, lv.size, o.front.x, o.front.z, camera.position.x, camera.position.z)) {
+    if (o.kind === 'monaSafe' && o.model.moving) continue;
+    const distance = Math.hypot(o.front.x - camera.position.x, o.front.z - camera.position.z);
+    if (distance < bestD && corridorSight(monsterOk, lv.size, o.front.x, o.front.z, camera.position.x, camera.position.z)) {
+      if (o.kind === 'monaSafe' && o.model.ready) {
+        const focus = o.model.focus(camera);
+        if (focus) {
+          best = focus === 'book' ? o.diaryTarget : o;
+          bestD = distance;
+          continue;
+        }
+      }
       consider(o, o.front.x, o.front.z, COS25);
     }
   }
@@ -1229,9 +1242,9 @@ function frame(now) {
   });
 
   if (!pausedAt && exhibits.mona?.model.started) {
-    const model = exhibits.mona.model, ready = model.ready;
+    const model = exhibits.mona.model, moving = model.moving;
     model.advance(dt);
-    if (!ready && model.ready) sfx.safeCreakEnd();
+    if (moving && !model.moving) sfx.safeCreakEnd();
   }
   // 조사할 수 있는 오브젝트 표시
   const t = active ? interactionTarget(now) : null;
@@ -1259,9 +1272,8 @@ function frame(now) {
   else if (t?.kind === 'armor') label = '말 걸기';
   else if (t?.kind === 'artInfo' || t?.kind === 'artStudy' || t?.kind === 'exhibit') label = '작품 보기';
   else if (t?.kind === 'furniture' && t.solved && !t.picked) label = '재료 줍기';
-  else if (t?.kind === 'monaSafe') {
-    label = t.model.ready ? (game.items.has('teacherDiary') ? '일지 다시 읽기' : '일기장 줍기') : (TOUCH ? '작품 조사' : '모나리자 조사하기');
-  }
+  else if (t?.kind === 'monaDiary') label = '교단일지 읽기';
+  else if (t?.kind === 'monaSafe') label = t.model.started ? (t.model.ready ? '금고 닫기' : '금고 열기') : (TOUCH ? '작품 조사' : '모나리자 조사하기');
   if (actBtn.textContent !== label) {
     actBtn.textContent = label;
     promptEl.textContent = `E · ${label}`;

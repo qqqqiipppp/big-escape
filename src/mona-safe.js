@@ -7,6 +7,7 @@ const SWING = -Math.PI * .65;
 const UNLATCH = .34;
 const SWING_END = 1.44;
 const EFFECT_END = 1.82;
+const REOPEN_TIME = .75;
 
 function block(group, material, x, y, z, w, h, d) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
@@ -154,6 +155,7 @@ export function makeMonaSafe(painting, frameWidth, frameHeight, seed) {
   hinge.position.set(-frameWidth / 2 + .028, 0, .021);
   group.add(hinge);
   const door = new THREE.Group();
+  door.name = '금고 문';
   const centre = -hinge.position.x;
   door.position.x = centre;
   hinge.add(door);
@@ -167,28 +169,67 @@ export function makeMonaSafe(painting, frameWidth, frameHeight, seed) {
   door.add(painting);
   const dust = makeDust(group, w, h, seed);
 
-  let time = null;
+  // Once unlocked, only the door position changes; the book stays on its shelf.
+  let phase = 'locked', firstTime = null, swingTime = 0;
+  const ray = new THREE.Raycaster(), direction = new THREE.Vector3();
+  const bookPoint = new THREE.Vector3(), toBook = new THREE.Vector3();
   return {
     group, cut, book,
-    get started() { return time !== null; },
-    get ready() { return time !== null && time >= SWING_END; },
+    get started() { return phase !== 'locked'; },
+    get ready() { return phase === 'open'; },
+    get moving() { return phase === 'opening' || phase === 'closing' || phase === 'reopening'; },
     open() {
-      if (time !== null) return false;
-      time = 0;
+      if (phase !== 'locked') return false;
+      phase = 'opening'; firstTime = 0;
       return true;
     },
+    toggle() {
+      if (phase !== 'open' && phase !== 'closed') return false;
+      phase = phase === 'open' ? 'closing' : 'reopening';
+      firstTime = null; swingTime = 0;
+      dust(EFFECT_END);
+      return true;
+    },
+    // Look at the actual book or swinging door, not just a single flat wall
+    // point. A small angular tolerance makes the book easier to aim at on touch.
+    focus(camera) {
+      if (!this.ready) return null;
+      group.updateWorldMatrix(true, true);
+      camera.getWorldDirection(direction);
+      ray.set(camera.getWorldPosition(toBook), direction);
+      const doorHit = ray.intersectObject(door, true)[0];
+      const bookHit = ray.intersectObject(book, true)[0];
+      book.getWorldPosition(bookPoint);
+      toBook.subVectors(bookPoint, ray.ray.origin);
+      const distance = toBook.length();
+      const nearBook = distance > 0 && toBook.normalize().dot(direction) > Math.cos(.105);
+      if ((bookHit || nearBook) && (!doorHit || doorHit.distance >= (bookHit?.distance ?? distance))) return 'book';
+      return doorHit ? 'door' : null;
+    },
     advance(dt) {
-      if (time === null || time >= EFFECT_END) return;
-      time = Math.min(EFFECT_END, time + dt);
-      if (time < UNLATCH) {
-        const t = time / UNLATCH;
-        hinge.rotation.y = -.033 * Math.sin(3 * Math.PI * t) ** 2 * (1 - t);
-      } else {
-        const t = THREE.MathUtils.clamp((time - UNLATCH) / (SWING_END - UNLATCH), 0, 1);
-        hinge.rotation.y = SWING * smooth(t) + .12 * Math.sin(Math.PI * 2.5 * t) * (1 - t);
-        glow.intensity = .92 * smooth(t);
+      if (!Number.isFinite(dt) || dt <= 0) return;
+      if (firstTime !== null) {
+        firstTime = Math.min(EFFECT_END, firstTime + dt);
+        if (firstTime < UNLATCH) {
+          const t = firstTime / UNLATCH;
+          hinge.rotation.y = -.033 * Math.sin(3 * Math.PI * t) ** 2 * (1 - t);
+        } else {
+          const t = THREE.MathUtils.clamp((firstTime - UNLATCH) / (SWING_END - UNLATCH), 0, 1);
+          hinge.rotation.y = SWING * smooth(t) + .12 * Math.sin(Math.PI * 2.5 * t) * (1 - t);
+          glow.intensity = .92 * smooth(t);
+        }
+        dust(firstTime);
+        if (firstTime >= SWING_END) phase = 'open';
+        if (firstTime >= EFFECT_END) firstTime = null;
+        return;
       }
-      dust(time);
+      if (phase !== 'closing' && phase !== 'reopening') return;
+      swingTime = Math.min(REOPEN_TIME, swingTime + dt);
+      const t = smooth(swingTime / REOPEN_TIME);
+      const openness = phase === 'closing' ? 1 - t : t;
+      hinge.rotation.y = SWING * openness;
+      glow.intensity = .92 * openness;
+      if (swingTime >= REOPEN_TIME) phase = phase === 'closing' ? 'closed' : 'open';
     },
   };
 }

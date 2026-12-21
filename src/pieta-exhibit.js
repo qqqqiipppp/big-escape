@@ -14,7 +14,7 @@ const info = {
   year: '1498~1499년경',
   description: '성모 마리아가 십자가에서 내려진 예수를 무릎 위에 안고 있어요. 대리석 한 덩어리로 만들었는데도 겹겹이 접힌 옷자락과 힘이 풀린 팔은 서로 다른 재질처럼 보여요. 마리아가 펼친 왼손도 찾아보세요.',
   source: {
-    label: '3D 스캔 · Scan the World · CC BY-SA 4.0',
+    label: '3D 모델 출처',
     url: new URL('../assets/exhibits/pieta-credit.txt', import.meta.url).href,
   },
 };
