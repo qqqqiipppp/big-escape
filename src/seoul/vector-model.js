@@ -1,8 +1,68 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
+// A very small, local reflection environment. Only the Tiger uses it, so the rest
+// of the street/interior retains the existing lighting and the cost is paid once.
+function tigerReflection(renderer) {
+  const w=128,h=64, pixels=new Uint8Array(w*h*4);
+  const a=new T.Vector3(-.5,.7,.65).normalize(), b=new T.Vector3(.8,.35,-.4).normalize();
+  const d=new T.Vector3();
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+    const theta=Math.PI*(y+.5)/h, phi=2*Math.PI*(x+.5)/w;
+    d.set(Math.sin(theta)*Math.cos(phi),Math.cos(theta),Math.sin(theta)*Math.sin(phi));
+    const ambient=.19+.24*Math.max(0,d.y);
+    const key=.67*Math.pow(Math.max(0,d.dot(a)),11),fill=.47*Math.pow(Math.max(0,d.dot(b)),9);
+    const light=ambient+key+fill, i=(y*w+x)*4;
+    pixels[i]=Math.round(255*Math.min(1,light+.025*key));
+    pixels[i+1]=Math.round(255*Math.min(1,light));
+    pixels[i+2]=Math.round(255*Math.min(1,light+.025*fill));
+    pixels[i+3]=255;
+  }
+  const sky=new T.DataTexture(pixels,w,h,T.RGBAFormat,T.UnsignedByteType);
+  sky.mapping=T.EquirectangularReflectionMapping; sky.colorSpace=T.LinearSRGBColorSpace;
+  sky.minFilter=sky.magFilter=T.LinearFilter; sky.needsUpdate=true;
+  const pmrem=new T.PMREMGenerator(renderer);
+  try { return pmrem.fromEquirectangular(sky).texture; }
+  finally { sky.dispose(); pmrem.dispose(); }
+}
+function sculptedTiger(scene,reflection){
+  const root=new T.Group(), model=scene.clone(true), mats=new Map();
+  const bounds=new T.Box3().setFromObject(model), height=bounds.max.y-bounds.min.y;
+  if(!Number.isFinite(height)||height<=0) throw new Error('Invalid Tiger model bounds');
+  const k=1.82/height;
+  model.scale.multiplyScalar(k); model.position.y-=bounds.min.y*k;
+  model.traverse(o=>{
+    if(!o.isMesh) return;
+    const adjust=m=>{
+      if(!mats.has(m)){
+        const next=m.clone();
+        if(next.isMeshStandardMaterial || next.isMeshPhysicalMaterial){
+          if(reflection){next.envMap=reflection;next.envMapIntensity=1.2;}
+          // Some older GPUs cannot create the reflection target. Keep it legible.
+          else next.metalness=Math.min(next.metalness,.48);
+          next.needsUpdate=true;
+        }
+        mats.set(m,next);
+      }
+      return mats.get(m);
+    };
+    o.material=Array.isArray(o.material)?o.material.map(adjust):adjust(o.material);
+  });
+  root.name='tiger-sculpted'; root.add(model); return root;
+}
+export async function loadVectorModels(renderer,loadModel){
+  // Load lazily when entering the stationery shop, retain the old lightweight
+  // shapes only if the network/model decoder fails; quiz/recovery still work.
+  let scene=null,reflection=null;
+  try { scene=(await loadModel('seoul/tiger-suit-v3')).scene; }
+  catch(e){ console.warn('Tiger GLB unavailable; using fallback model',e); }
+  if(scene) try { reflection=tigerReflection(renderer); }
+  catch(e){ console.warn('Tiger reflection unavailable',e); }
+  try { return vectorModels(scene,reflection); }
+  catch(e){ if(!scene) throw e; console.warn('Tiger GLB invalid; using fallback model',e); return vectorModels(); }
+}
 // Bake the rigid parts by material. Only the little robot floats independently.
-export function vectorModels(){
+export function vectorModels(sculpt=null,reflection=null){
   const mat=(color,metalness=.12,roughness=.36)=>new T.MeshStandardMaterial({color,metalness,roughness,side:T.DoubleSide});
   const red=mat(0xc71e21,.28,.25), silk=mat(0xa81019,0,.68), steel=mat(0xdce2eb,.54,.29),
     dark=mat(0x191a24,.3), glass=mat(0x080b14,.43,.12), fur=mat(0xfff6de,0,.88),
@@ -129,8 +189,12 @@ export function vectorModels(){
   for(let i=0;i<3;i++)block(dark,0,.014-i*.008,.146,.022,.004,.003);
   mesh(new T.OctahedronGeometry(.037),red,0,-.052,.141).scale.set(.72,.99,.62);
   ball(steel,0,.128,.067,.028,.018,.023);
-  const robot=bake(), hero=tiger(false), toy=tiger(true);
-  toy.scale.setScalar(.12);
+  const robot=bake(), hero=sculpt?sculptedTiger(sculpt,reflection):tiger(false);
+  robot.name='vector-pow';
+  // Same sculpt inside the packaging and after recall; no new animation or state.
+  const toy=sculpt?new T.Group():tiger(true);
+  if(sculpt) toy.add(hero.clone(true));
+  toy.scale.setScalar(sculpt ? .115 : .12);
   const mini=robot.clone();mini.scale.setScalar(1.23);mini.position.set(.743,.32,.006);toy.add(mini);
   const pack=new T.Group();group=pack;
   block(navy,0,.15,-.049,.217,.3,.018);
@@ -141,11 +205,13 @@ export function vectorModels(){
   }
   const windowMat=mat(0xd3faff);windowMat.transparent=true;windowMat.opacity=.09;windowMat.depthWrite=false;
   block(windowMat,0,.15,.05,.202,.23,.002);
-  const inside=toy.clone();inside.position.set(-.036,.032,0);pack.add(inside);
+  const inside=toy.clone();inside.name='vector-pack-contents';
+  // The forward-reaching pose stays inside the transparent display window.
+  inside.position.set(-.036,.032,sculpt?-.005:0);pack.add(inside);
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=72;
   const ctx=canvas.getContext('2d');ctx.fillStyle='#ffdb64';ctx.font='900 56px sans-serif';ctx.textAlign='center';ctx.fillText('벡터맨 타이거',256,56);
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
   mesh(new T.PlaneGeometry(.204,.029),new T.MeshBasicMaterial({map,transparent:true}),0,.285,.05);
-  const live=new T.Group();live.add(hero,robot);robot.position.set(.935,1.39,.12);
+  const live=new T.Group();live.name='vector-live';live.add(hero,robot);robot.position.set(.935,1.39,.12);
   return {live,robot,pack,toy};
 }

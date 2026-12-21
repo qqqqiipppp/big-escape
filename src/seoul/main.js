@@ -1,5 +1,5 @@
 import { BOX, vectorSet } from './vector.js';
-import { vectorModels } from './vector-model.js';
+import { loadVectorModels } from './vector-model.js?v=tiger-v3';
 import { landscape } from './landscape.js';
 import { summerStreet,summerRoom,syncClocks,updateClocks } from './summer88.js';
 import { alley } from './alley88.js';
@@ -59,8 +59,8 @@ const game = setupGameFrom(arr.spec.map(b => ({ ...b, subs: b.subs.map(s => ({ .
 const town = makeTown();
 const vector = vectorSet(cfg, game);
 let figures, vectorButton;
-function installDisplay(g) {
-  figures = vectorModels();
+async function installDisplay(g) {
+  figures = await loadVectorModels(renderer,loadModel);
   const { pack, live, toy } = figures;
   const shelf = new THREE.Mesh(new THREE.BoxGeometry(.32,.042,.22),
     new THREE.MeshStandardMaterial({color:0x805331}));
@@ -223,7 +223,7 @@ async function buildInterior(id) {
   syncClocks(room);
   room.position.set(I.w / 2,0,I.d / 2);
   g.add(room);
-  if(id==='stationery') installDisplay(g);
+  if(id==='stationery') await installDisplay(g);
   const prop = room.getObjectByName(I.action);
   const start = prop.position.clone();
   const trainDoor = room.getObjectByName('TrainDoor');
