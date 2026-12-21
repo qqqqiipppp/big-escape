@@ -18,7 +18,7 @@ const PANELS = [
   { id: 'crime', mural: true, ratio: 288 / 321 },
   { id: 'flower', mural: true, ratio: 495 / 421 },
   { id: 'girl', mural: true, ratio: 397 / 371 },
-  { id: 'sweep', mural: true, ratio: 629 / 530 },
+  { id: 'sweep', mural: true, ratio: 613 / 510 },
   { id: 'chagall', title: '나와 마을', artist: '마르크 샤갈', year: '1911년', ratio: 580 / 744, poem: CHAGALL_POEM,
     description: '초록 얼굴의 사람과 하얀 소가 마주 보고 있어요. 거꾸로 그려진 사람과 소의 얼굴 안에 담긴 작은 장면을 찾아보세요. 샤갈은 고향의 풍경을 기억과 상상으로 그렸어요.' },
   { id: 'mona-lisa', file: 'mona-lisa.png', title: '모나리자', artist: '레오나르도 다빈치', year: '1503~1519년', ratio: 366 / 546, safe: true,
