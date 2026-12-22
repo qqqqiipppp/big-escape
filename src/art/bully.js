@@ -1,4 +1,4 @@
-// 오락실 불량배 '봉구 형': 새로 지은 1988년 동네 형 (뽀글 파마, 청자켓, 부츠컷 청바지, 풍선껌). 앞이 +z, 키 1.72m
+// 오락실 불량배 '봉구 형': 새로 지은 1988년 동네 형 (뽀글 파마, 청자켓, 부츠컷 청바지, 풍선껌). 앞이 +z, 키 1.8m
 import * as T from 'three';
 import { group, add, box, oval, drum, line, pack } from './miniatures.js';
 
@@ -10,7 +10,7 @@ function face(h) {
   const skull = new T.SphereGeometry(1, 44, 34), v = skull.attributes.position; // 한 덩어리 얼굴: 아래로 갈수록 턱이 각지게
   for (let i = 0; i < v.count; i++) { const x = v.getX(i), y = v.getY(i), z = v.getZ(i), k = Math.max(0, -y), jaw = Math.sin(Math.min(1, k / .8) * Math.PI) * .13 + k * k * .2; v.setXYZ(i, x * (.178 + jaw * .115), .003 + y * (y < 0 ? .2 : .204), z * (.178 + jaw * .1) + k * .014); }
   skull.computeVertexNormals(); add(h, skull, SKIN);
-  oval(h, SKIN, 0, -.17, .085, .058, .034, .05, 20);
+  oval(h, SKIN, 0, -.15, .098, .05, .034, .046, 24);
   for (const s of [-1, 1]) {
     oval(h, SKIN, s * .178, -.03, .006, .03, .048, .026, 18); oval(h, BLUSH, s * .188, -.03, .024, .012, .027, .008);
     const e = group(h, s * .07, .004, .163); e.rotation.y = s * .33;
@@ -54,8 +54,8 @@ function leg(p, s) {
   for (let i = 0; i < 5; i++) { box(f, 0xe9e4d6, 0, .052 - i * .014, .036 + i * .017, .05, .0065, .008).rotation.x = -.7; } box(f, WHITE, 0, .075, .032, .046, .05, .012).rotation.x = -.2; for (const [z, L] of [[.03, .19]]) { oval(f, 0xf1eadb, 0, -.062, z, .0665, .018, .147, 28); oval(f, RED, 0, -.064, z, .0675, .005, .149, 28); void L; } pack(f); pack(up); pack(low); return { up, low, f };
 }
 export function makeBully() {
-  const root = group(); root.name = 'Bully'; const p = group(root), hips = group(p), torso = group(p), head = group(torso, 0, 1.585, .012);
-  face(head); drum(torso, SKIN, 0, 1.43, 0, .056, .12, .066, 22); oval(torso, SKIN, 0, 1.385, .012, .1, .05, .07, 22);
+  const root = group(); root.name = 'Bully'; const p = group(root), hips = group(p), torso = group(p), head = group(torso, 0, 1.69, .014); head.scale.setScalar(.94);
+  face(head); lathe(torso, SKIN, 0, 0, .004, [[.105, 1.395], [.08, 1.425], [.062, 1.455], [.055, 1.5], [.057, 1.6]], 1, .96, 28); for (const s of [-1, 1]) line(torso, SKIN, .009, [s * .046, 1.53, .03], [s * .03, 1.47, .05], [s * .012, 1.425, .066]); oval(torso, 0xe3a878, 0, 1.485, .056, .011, .014, .01, 14); // 목 · 목울대
   lathe(hips, DENIM, 0, 0, 0, [[0, .775], [.09, .78], [.158, .815], [.183, .875], [.177, .95], [.165, 1.0]], 1, .74, 36); lathe(hips, 0x2a1d18, 0, 0, 0, [[.163, .974], [.175, .974], [.175, 1.008], [.163, 1.008]], 1, .75, 36); box(hips, GOLD, 0, .991, .134, .062, .044, .012); box(hips, 0x2a1d18, 0, .991, .1385, .036, .02, .008); for (const s of [-1, 1]) { line(hips, 0xd9a24a, .0022, [s * .05, .968, .127], [s * .09, .93, .125], [s * .15, .915, .092]); box(hips, DENIM, s * .1, .991, .115, .014, .05, .012).rotation.y = s * .5; }
   line(hips, STEEL, .0048, [.148, .985, .085], [.198, .88, .1], [.205, .83, .02], [.175, .95, -.07]); for (let i = 0; i < 7; i++) oval(hips, STEEL, .165 + .042 * Math.sin(i / 6 * 3.1), .965 - .13 * Math.sin(i / 6 * 3.1), .09 - i * .024, .008, .011, .008, 8); // 지갑 사슬
   // 줄무늬 셔츠와 앞을 연 바람막이
@@ -73,7 +73,7 @@ export function makeBully() {
     sew([s * .72, 1.24], [s * .75, 1.12], [s * .8, 1.0]); sew([s * 1.08, 1.24], [s * 1.02, 1.12], [s * .96, 1.0]);
     const c = group(torso, ...on(s * .7, 1.402, .012)); c.rotation.set(-.62, s * .56, s * .1, 'YXZ'); const k = new T.Shape(); [[-s * .052, .05], [s * .058, .05], [s * .07, -.008], [s * .012, -.05], [-s * .03, -.03]].forEach(([x, y], i) => (i ? k.lineTo(x, y) : k.moveTo(x, y))); add(c, new T.ExtrudeGeometry(k, { depth: .009, bevelEnabled: true, bevelSize: .003, bevelThickness: .003, bevelSegments: 2 }), SEAM, 0, 0, 0); for (const q of [[[.064, -.004], [.014, -.043]], [[.009, -.043], [-.026, -.026]], [[-.031, -.02], [-.048, .04]]]) line(c, STITCH, .0014, ...q.map(([x, y]) => [s * x, y, .0128])); pack(c); // 접은 깃
   }
-  lathe(torso, SEAM, 0, 0, -.004, [[.088, 1.436], [.112, 1.452], [.1, 1.488], [.084, 1.49]], 1, .86, 32);
+  shell(SEAM, [[.088, 1.432], [.118, 1.44], [.112, 1.474], [.092, 1.48]], 1.0, Math.PI * 2 - 1.0); // 뒷깃 (앞은 트임)
   const badge = group(torso, ...on(.86, 1.2, .003)); badge.rotation.y = .76; oval(badge, GOLD, 0, 0, 0, .02, .02, .005, 20); oval(badge, RED, 0, 0, .003, .0155, .0155, .004, 18); for (const q of [-1, 1]) oval(badge, WHITE, q * .005, .004, .007, .0024, .0034, .001, 8); line(badge, WHITE, .0013, [-.0075, -.0025, .0072], [0, -.0075, .0072], [.0075, -.0025, .0072]); pack(badge);
 
   pack(hips); pack(torso);
