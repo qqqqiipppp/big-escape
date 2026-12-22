@@ -1,8 +1,8 @@
-// 오락실 불량배 '봉구 형': 새로 지은 1988년 동네 형 (뽀글 파마, 짙은 초록·먹보라 바람막이, 청바지, 풍선껌). 앞이 +z, 키 1.72m
+// 오락실 불량배 '봉구 형': 새로 지은 1988년 동네 형 (뽀글 파마, 청자켓, 부츠컷 청바지, 풍선껌). 앞이 +z, 키 1.72m
 import * as T from 'three';
 import { group, add, box, oval, drum, line, pack } from './miniatures.js';
 
-const SKIN = 0xf0b98a, BLUSH = 0xe08f6a, HAIR = 0x3a2018, INK = 0x2a1712, WHITE = 0xfff8ea, MINT = 0x5b8a80, PLUM = 0x4d4260, CREAM = 0xe6dcc4, DENIM = 0x566f8f, WASH = 0x71899f, RED = 0xa04a3d, STEEL = 0xc3c8cc, GOLD = 0xb8954a;
+const SKIN = 0xf0b98a, BLUSH = 0xe08f6a, HAIR = 0x3a2018, INK = 0x2a1712, WHITE = 0xfff8ea, CREAM = 0xe6dcc4, DENIM = 0x46597a, JACKET = 0x6a84a3, SEAM = 0x587191, STITCH = 0xc09355, WASH = 0x5d7192, RED = 0xa04a3d, STEEL = 0xc3c8cc, GOLD = 0xb8954a;
 const lathe = (g, c, x, y, z, pts, sx = 1, sz = 1, seg = 32) => { const m = add(g, new T.LatheGeometry((pts[0][1] > pts.at(-1)[1] ? [...pts].reverse() : pts).map(p => new T.Vector2(...p)), seg), c, x, y, z); m.scale.set(sx, 1, sz); return m; };
 const turn = (m, x = 0, y = 0, z = 0) => { m.rotation.set(x, y, z); return m; };
 
@@ -37,16 +37,18 @@ function hand(a, s, pose) { // 손목 끝이 원점, 손가락은 -y
 }
 function arm(p, s) {
   const up = group(p, s * .218, 1.372, 0), low = group(up, 0, -.268, 0), h = group(low, 0, -.262, .004);
-  lathe(up, MINT, 0, 0, 0, [[0, .075], [.05, .068], [.084, .03], [.092, -.03], [.086, -.12], [.082, -.2], [.076, -.27], [.03, -.3], [0, -.305]], 1, 1.02, 26); lathe(up, PLUM, 0, 0, 0, [[0, .0785], [.05, .0715], [.086, .032], [.0945, -.03], [.089, -.095], [.082, -.098]], 1, 1.02, 26); lathe(up, WHITE, 0, 0, 0, [[.082, -.094], [.0905, -.096], [.0895, -.118], [.08, -.12]], 1, 1.02, 26);
-  oval(low, MINT, 0, 0, 0, .078, .064, .08, 22); lathe(low, MINT, 0, 0, 0, [[.076, .01], [.082, -.04], [.08, -.09], [.084, -.13], [.077, -.17], [.081, -.2], [.066, -.232], [.05, -.234]], 1, 1, 24); lathe(low, PLUM, 0, 0, 0, [[.05, -.226], [.058, -.228], [.06, -.25], [.056, -.27], [.044, -.272]], 1, 1, 24); for (let i = 0; i < 18; i++) box(low, 0x3d344d, Math.cos(i * .349) * .0595, -.25, Math.sin(i * .349) * .0595, .004, .038, .004); drum(low, SKIN, 0, -.262, 0, .033, .05, .031);
+  lathe(up, JACKET, 0, 0, 0, [[0, .0785], [.05, .0715], [.086, .031], [.093, -.03], [.087, -.12], [.082, -.2], [.076, -.27], [.03, -.3], [0, -.305]], 1, 1.02, 28);
+  oval(low, JACKET, 0, 0, 0, .078, .064, .08, 22); lathe(low, JACKET, 0, 0, 0, [[.076, .01], [.081, -.04], [.079, -.1], [.075, -.16], [.069, -.215], [.05, -.217]], 1, 1, 26);
+  lathe(low, SEAM, 0, 0, 0, [[.05, -.205], [.0705, -.207], [.0695, -.262], [.05, -.264]], 1, 1, 26); for (const y of [-.212, -.257]) { const q = add(low, new T.TorusGeometry(.0702, .0016, 5, 30), STITCH, 0, y, 0); q.rotation.x = Math.PI / 2; } oval(low, GOLD, s * .05, -.235, .049, .0085, .0085, .006, 12); // 소매 단추
+  line(up, STITCH, .0018, [0, .0, -.0965], [0, -.12, -.09], [0, -.26, -.079]);
   if (s > 0) { drum(h, 0x25282d, 0, -.006, 0, .0365, .02, .0365, 22); const w = box(h, 0x25282d, .035, -.006, 0, .014, .034, .04); void w; box(h, 0xb7d6a4, .0425, -.006, 0, .003, .02, .028); } // 전자시계
   pack(up); pack(low); return { up, low, h };
 }
 function leg(p, s) {
   const up = group(p, s * .096, .845, 0), low = group(up, 0, -.385, 0);
-  lathe(up, DENIM, 0, 0, 0, [[0, .06], [.09, .055], [.112, 0], [.118, -.08], [.108, -.2], [.092, -.33], [.084, -.4], [.03, -.425], [0, -.43]], .98, 1.1, 28); // 통 넓은 허벅지 → 좁은 발목
-  lathe(low, DENIM, 0, 0, 0, [[.083, .02], [.086, -.04], [.084, -.14], [.07, -.25], [.061, -.315]], .98, 1.08, 26); lathe(low, 0xdfe8ee, 0, 0, 0, [[.056, -.302], [.0675, -.302], [.068, -.336], [.057, -.338]], .98, 1.08, 26); // 접은 밑단
-  for (const [g, y, w, h] of [[up, -.17, .05, .12], [low, -.08, .038, .09]]) oval(g, WASH, 0, y, g === up ? .094 : .064, w, h, .027, 24); line(up, 0xd9a24a, .0022, [s * .112, .02, 0], [s * .114, -.12, 0], [s * .09, -.36, 0]);
+  lathe(up, DENIM, 0, 0, 0, [[0, .06], [.09, .055], [.11, 0], [.113, -.08], [.101, -.2], [.086, -.33], [.079, -.4], [.03, -.425], [0, -.43]], .98, 1.08, 30);
+  lathe(low, DENIM, 0, 0, 0, [[.05, .055], [.0745, .03], [.0795, -.02], [.0775, -.1], [.08, -.18], [.092, -.27], [.109, -.365], [.113, -.4], [.1, -.402], [.085, -.3]], .97, 1.09, 32); const hem = add(low, new T.TorusGeometry(.1115, .0018, 5, 36), STITCH, 0, -.383, 0); hem.rotation.x = Math.PI / 2; hem.scale.set(.97, 1.09, 1);
+  oval(up, WASH, 0, -.17, .088, .046, .13, .027, 24); line(up, STITCH, .002, [s * .109, .02, 0], [s * .1115, -.12, 0], [s * .083, -.36, 0]); line(low, STITCH, .002, [s * .0785, -.02, 0], [s * .0775, -.13, 0], [s * .0905, -.27, 0], [s * .11, -.38, 0]);
   // 하얀 농구화
   const f = group(low, 0, -.385, .022); lathe(f, WHITE, 0, 0, -.028, [[.04, .085], [.056, .082], [.06, .03], [.066, 0], [.062, -.04]], 1, 1.12, 24); oval(f, WHITE, 0, -.022, .052, .06, .046, .108, 26); oval(f, CREAM, 0, -.03, .13, .053, .032, .048, 22); box(f, RED, 0, .05, -.092, .05, .07, .012); drum(f, RED, 0, .046, -.028, .0615, .014, .063, 24).scale.z = 1.12; for (const q of [-1, 1]) line(f, RED, .0075, [q * .058, -.03, -.05], [q * .062, .002, .02], [q * .052, -.02, .09]);
   for (let i = 0; i < 5; i++) { box(f, 0xe9e4d6, 0, .052 - i * .014, .036 + i * .017, .05, .0065, .008).rotation.x = -.7; } box(f, WHITE, 0, .075, .032, .046, .05, .012).rotation.x = -.2; for (const [z, L] of [[.03, .19]]) { oval(f, 0xf1eadb, 0, -.062, z, .0665, .018, .147, 28); oval(f, RED, 0, -.064, z, .0675, .005, .149, 28); void L; } pack(f); pack(up); pack(low); return { up, low, f };
@@ -59,11 +61,21 @@ export function makeBully() {
   // 줄무늬 셔츠와 앞을 연 바람막이
   const R = [[.158, .985], [.162, 1.05], [.176, 1.15], [.19, 1.25], [.186, 1.33], [.14, 1.405], [.062, 1.43]]; for (let i = 0; i < 11; i++) { const y0 = .985 + i * .04, y1 = y0 + .041, at = y => { for (let j = 1; j < R.length; j++) if (y <= R[j][1]) { const [a, b] = [R[j - 1], R[j]], t = (y - a[1]) / (b[1] - a[1]); return a[0] + (b[0] - a[0]) * t; } return .062; }; lathe(torso, i % 2 ? RED : CREAM, 0, 0, 0, [[at(y0), y0], [at(y1), y1]], 1, .72, 36); }
   const shell = (c, pts, a0, a1) => { const g = new T.LatheGeometry(pts.map(q => new T.Vector2(...q)), 40, a0, a1 - a0), m = add(torso, g, c); m.scale.z = .8; const inner = add(torso, g.clone(), c); inner.scale.set(.985, 1, .79); const ix = inner.geometry.index; for (let i = 0; i < ix.count; i += 3) { const t = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, t); } const n = inner.geometry.attributes.normal; for (let i = 0; i < n.array.length; i++) n.array[i] *= -1; };
-  const A = .5, B = Math.PI * 2 - .5; shell(PLUM, [[.206, 1.245], [.219, 1.29], [.216, 1.35], [.17, 1.42], [.085, 1.452]], A * .82, B + A * .18); shell(WHITE, [[.2035, 1.215], [.2085, 1.248]], A * .9, B + A * .1); shell(MINT, [[.19, .985], [.203, 1.0], [.198, 1.05], [.197, 1.12], [.204, 1.217]], A, B); shell(PLUM, [[.176, .935], [.187, .94], [.189, .985], [.176, .99]], A, B); // 색을 나눈 등판·허리 고무단
-  for (const s of [-1, 1]) { line(torso, 0xe9edf0, .0062, [s * .093, .94, .134], [s * .097, 1.08, .141], [s * .098, 1.22, .147], [s * .082, 1.34, .142], [s * .058, 1.43, .098]); const c = group(torso, s * .062, 1.462, .03); c.rotation.set(-.16, s * .72, s * .2); const f = add(c, new T.BoxGeometry(.092, .088, .016, 4, 4, 1), PLUM); const v = f.geometry.attributes.position; for (let i = 0; i < v.count; i++) { v.setZ(i, v.getZ(i) + (v.getX(i) ** 2) * -5 + Math.max(0, v.getY(i)) * .22); } f.geometry.computeVertexNormals(); box(c, WHITE, 0, .04, .014, .09, .01, .012); pack(c); // 세운 깃
-    line(torso, 0x6a5c80, .005, [s * .15, 1.0, .122], [s * .172, 1.06, .1], [s * .184, 1.11, .078]); box(torso, 0xe9edf0, s * .184, 1.106, .083, .006, .02, .006); }
-  const col = lathe(torso, PLUM, 0, 0, 0, [[.084, 1.44], [.098, 1.475], [.104, 1.512], [.096, 1.512], [.078, 1.45]], 1, .92, 30); void col; const badge = group(torso, .128, 1.292, .137); badge.rotation.y = .62; oval(badge, GOLD, 0, 0, 0, .024, .024, .006, 20); oval(badge, RED, 0, 0, .003, .0185, .0185, .005, 18); for (const q of [-1, 1]) oval(badge, WHITE, q * .006, .005, .008, .0028, .004, .001, 8); line(badge, WHITE, .0015, [-.009, -.003, .0085], [0, -.009, .0085], [.009, -.003, .0085]); pack(badge);
-  const bg = group(torso, 0, 1.31, -.171); bg.rotation.x = .06; for (let i = 0; i < 2; i++) box(bg, i ? WHITE : MINT, 0, -.012 + i * .03, -.006, .19 - i * .05, .014, .006); pack(bg);
+  const J = [[.19, .985], [.203, 1.0], [.199, 1.06], [.199, 1.14], [.207, 1.22], [.217, 1.29], [.214, 1.35], [.17, 1.42], [.085, 1.452]], A = .47, B = Math.PI * 2 - A; shell(JACKET, J, A, B); shell(SEAM, [[.178, .93], [.193, .934], [.194, .99], [.178, .994]], A, B); // 청자켓 몸판 · 허리단
+  const on = (a, y, o = .002) => { let q = J[0][0]; for (let i = 1; i < J.length; i++) if (y <= J[i][1]) { const [u, v] = [J[i - 1], J[i]], t = Math.max(0, (y - u[1]) / (v[1] - u[1])); q = u[0] + (v[0] - u[0]) * t; break; } return [(q + o) * Math.sin(a), y, (q + o) * Math.cos(a) * .8]; }, sew = (...p) => line(torso, STITCH, .0017, ...p.map(([a, y]) => on(a, y)));
+  sew(...Array.from({ length: 15 }, (_, i) => [1.75 + i * .199, 1.31])); sew(...Array.from({ length: 24 }, (_, i) => [A + .06 + i * .227, 1.0])); // 등판 이음선 · 허리 박음질
+  for (const q of [-1, 1]) sew([Math.PI + q * .42, 1.31], [Math.PI + q * .37, 1.16], [Math.PI + q * .3, 1.0]);
+  for (const s of [-1, 1]) {
+    line(torso, SEAM, .0085, ...[.94, 1.0, 1.1, 1.2, 1.3, 1.36, 1.41].map(y => on(s * (A + .01), Math.max(.985, y), y < .985 ? -.006 : -.003).map((v, k) => k === 1 ? y : v))); sew([s * .6, 1.0], [s * .6, 1.1], [s * .59, 1.2], [s * .57, 1.3], [s * .54, 1.37]);
+    for (let i = 0; i < 6; i++) { const [x, y, z] = on(s * .535, 1.35 - i * .068, .003); oval(torso, GOLD, x, y, z, .0085, .0085, .005, 12).rotation.y = s * .535; } // 놋쇠 단추
+    sew(...Array.from({ length: 7 }, (_, i) => [s * (.6 + i * .14), 1.3]));
+    const f = group(torso, ...on(s * .83, 1.288, .002)); f.rotation.set(.04, s * .72, 0, 'YXZ'); f.scale.set(.86, .9, 1); const sh = new T.Shape(); [[-.036, 0], [.036, 0], [.036, -.03], [0, -.047], [-.036, -.03]].forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y))); add(f, new T.ExtrudeGeometry(sh, { depth: .007, bevelEnabled: true, bevelSize: .002, bevelThickness: .002, bevelSegments: 1 }), SEAM, 0, 0, -.003); line(f, STITCH, .0014, [-.031, -.027, .0065], [0, -.041, .0065], [.031, -.027, .0065]); oval(f, GOLD, 0, -.03, .008, .0065, .0065, .004, 12); pack(f); // 가슴 주머니
+    sew([s * .72, 1.24], [s * .75, 1.12], [s * .8, 1.0]); sew([s * 1.08, 1.24], [s * 1.02, 1.12], [s * .96, 1.0]);
+    const c = group(torso, ...on(s * .7, 1.402, .012)); c.rotation.set(-.62, s * .56, s * .1, 'YXZ'); const k = new T.Shape(); [[-s * .052, .05], [s * .058, .05], [s * .07, -.008], [s * .012, -.05], [-s * .03, -.03]].forEach(([x, y], i) => (i ? k.lineTo(x, y) : k.moveTo(x, y))); add(c, new T.ExtrudeGeometry(k, { depth: .009, bevelEnabled: true, bevelSize: .003, bevelThickness: .003, bevelSegments: 2 }), SEAM, 0, 0, 0); for (const q of [[[.064, -.004], [.014, -.043]], [[.009, -.043], [-.026, -.026]], [[-.031, -.02], [-.048, .04]]]) line(c, STITCH, .0014, ...q.map(([x, y]) => [s * x, y, .0128])); pack(c); // 접은 깃
+  }
+  lathe(torso, SEAM, 0, 0, -.004, [[.088, 1.436], [.112, 1.452], [.1, 1.488], [.084, 1.49]], 1, .86, 32);
+  const badge = group(torso, ...on(.86, 1.2, .003)); badge.rotation.y = .76; oval(badge, GOLD, 0, 0, 0, .02, .02, .005, 20); oval(badge, RED, 0, 0, .003, .0155, .0155, .004, 18); for (const q of [-1, 1]) oval(badge, WHITE, q * .005, .004, .007, .0024, .0034, .001, 8); line(badge, WHITE, .0013, [-.0075, -.0025, .0072], [0, -.0075, .0072], [.0075, -.0025, .0072]); pack(badge);
+
   pack(hips); pack(torso);
   const L = arm(torso, -1), Rr = arm(torso, 1), lg = leg(p, -1), rg = leg(p, 1); hand(L.h, -1, 'fist'); hand(Rr.h, 1, 'flat');
   // 손바닥 위로 튕기는 동전 · 풍선껌
