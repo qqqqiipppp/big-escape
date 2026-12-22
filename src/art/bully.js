@@ -87,15 +87,27 @@ export function makeBully() {
   // 손바닥 위로 튕기는 동전 · 풍선껌
   const coin = group(root); drum(coin, STEEL, 0, 0, 0, .02, .005, .02, 24); drum(coin, 0x8f959b, 0, .0028, 0, .013, .001, .013, 20); pack(coin);
   const gum = add(head, new T.SphereGeometry(1, 24, 18), new T.MeshPhongMaterial({ color: 0xe59ab0, shininess: 70, specular: 0xffffff, transparent: true, opacity: .9 }), -.004, -.114, .16);
-  let t = 0; const WAIST = new T.Vector3(0, .98, 0), at = new T.Vector3();
+  let t = 0, walk = 0, step = 0; const WAIST = new T.Vector3(0, .98, 0), at = new T.Vector3();
+  const mix = (o, x, y, z) => { const r = o.rotation; r.set(r.x + (x - r.x) * walk, r.y + (y - r.y) * walk, r.z + (z - r.z) * walk); };
+  function stride() { // 걷기: 보폭과 속도를 맞춰 발이 미끄러지지 않게, 디딘 발이 바닥에 닿게
+    const s = Math.sin(step), c = Math.cos(step); let reach = 0;
+    for (const [l, k, S, C] of [[lg, -1, s, c], [rg, 1, -s, -c]]) {
+      const u = -.42 * S - .04, n = .08 + .85 * Math.max(0, C); reach = Math.max(reach, .385 * (Math.cos(u) + Math.cos(u + n)));
+      mix(l.up, u, k * .06, k * .02); mix(l.low, n, 0, 0); mix(l.f, -(u + n) * .75, k * .06, 0);
+    }
+    p.position.x += (.02 * c - p.position.x) * walk; p.position.y += (reach - .77 - p.position.y) * walk;
+    mix(torso, .05, .1 * s, .02 * c); torso.position.copy(WAIST).applyEuler(torso.rotation).negate().add(WAIST);
+    mix(L.up, .5 * s, 0, -.16); mix(L.low, -.5, 0, .05); mix(L.h, 0, .3, 0);
+  }
   function pose(dt) {
     t += dt; const b = Math.sin(t * 2.1), toss = (t * .62) % 1, air = Math.max(0, Math.min(1, toss / .62)), h = 4 * air * (1 - air);
     p.position.set(.022 + .006 * Math.sin(t * .9), -.012 + b * .003, 0); torso.rotation.set(-.03 + b * .008, -.1, .025); torso.position.copy(WAIST).applyEuler(torso.rotation).negate().add(WAIST); // 허리를 축으로 기울임
     lg.up.rotation.set(-.02, -.14, -.07); lg.low.rotation.set(.04, 0, .03); lg.f.rotation.set(-.02, -.1, .04); rg.up.rotation.set(-.15, .22, .09); rg.low.rotation.x = .2; rg.f.rotation.set(-.05 + .11 * Math.max(0, Math.sin(t * 6.5)), .12, -.12); // 발끝 까딱
     L.up.rotation.set(.32, 0, -.62); L.low.rotation.set(-1.28, 0, .95); L.h.rotation.set(.2, .5, .1); Rr.up.rotation.set(-.28 - .05 * h, 0, .2); Rr.low.rotation.set(-1.32 + .14 * h, -.25, .12); Rr.h.rotation.set(-.15, Math.PI * .92, 0); // 한 손은 허리, 한 손은 동전
+    if (walk > .001) stride();
     head.rotation.set(.05 + .1 * h * -.6, -.16 + .12 * Math.sin(t * .7), .07); root.updateMatrixWorld(true); at.set(0, -.062, -.034); Rr.h.localToWorld(at); root.worldToLocal(at); coin.position.set(at.x, at.y + .012 + h * .3, at.z); coin.rotation.x = air < 1 ? air * 19 : 0;
     const g = (t * .21) % 1, r = g < .7 ? .012 + .05 * (g / .7) ** 1.4 : g < .73 ? .066 : .009; gum.scale.setScalar(r); gum.position.z = .158 + r * .85;
   }
-  pose(0); root.tick = (dt, target) => { pose(dt); if (target) root.rotation.y = Math.atan2(target.x - root.position.x, target.z - root.position.z); };
+  pose(0); root.tick = (dt, v = 0) => { walk += ((v ? 1 : 0) - walk) * Math.min(1, dt * 9); step += v * dt * 4.6; pose(dt); };
   return root;
 }

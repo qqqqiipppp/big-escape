@@ -2,6 +2,7 @@ import { BOX, vectorSet, faceChaser } from './vector.js';
 import { makeRice } from './rice.js';
 import { makeBully } from '../art/bully.js';
 import { BULLY, makeMatch } from './bully-match.js';
+import { slidingDoor } from './arcade-door.js';
 import { makeDalgonaStand, makePhoneBooth, makeAbacus } from './street-props.js';
 import { SHAPES } from './dalgona.js';
 import { createDalgonaUI } from './dalgona-ui.js';
@@ -29,7 +30,7 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { getConfig } from '../session-config.js';
 import { makeRng } from '../maze.js';
 import { TOWN, ROADS, BUILDINGS, byId, INTERIORS, NPCS, START, sameSpace, TRAIN_DOOR, RICE, DALGONA, PHONE, ABACUS, NO_POTS, CLUE_ORDER, CHASER_DEF, heightAt, outdoorBoxes, interiorBoxes, arrange, doorPoint, doorOutside, interiorSpawn } from './layout.js';
-import { WALK, BIKE, stepWalk, stepBike, hourAt, lightAt, clockText, buildGrid, mountSpot } from './move.js';
+import { WALK, BIKE, move2, stepWalk, stepBike, hourAt, lightAt, clockText, buildGrid, mountSpot } from './move.js';
 import { makeTown, beginTransit, enter, exit, cancelTransit, status, mapName, mainOf, pieces, onReward, talk, nextTrivia, answerTrivia, tryMount, dismount, makeChaser, onPlayerMoved, stepChaser, sendBack, backOff, isSafe, npcsIn, FOLLOW } from './town.js';
 import { ticketPieceTex, TICKET } from './dress.js';
 
@@ -106,10 +107,10 @@ function openDalgona() {
   }, closeUI);
 }
 // 봉구 형과 대결: 교과 세 문제. 다 맞히면 아무 일 없음, 하나라도 틀리면 하트 1개
-const match = makeMatch(study(0xb0196, BULLY.need));
+const match = makeMatch(study(0xb0196, BULLY.need), { boxes: interiorBoxes('arcade'), w: INTERIORS.arcade.w, d: INTERIORS.arcade.d });
 function meetBully() {
   const back = () => { match.leave(); closeUI(); };
-  openUI(); sfx.grumble();
+  openUI(); sfx.grumble(); setLook(Math.atan2(P.x - match.x, P.z - match.z)); // 말을 건 봉구 형 쪽을 봄
   ui.message('봉구 형', match.study.correct ? '어딜 가! 아직 안 끝났어.' : '야, 꼬맹이! 여긴 내 구역이야.\n세 문제를 다 맞히면 그냥 보내 줄게.\n하나라도 틀리면… 하트 하나 내놔!', '한 판 붙기', fightBully, ['나중에', back]);
   function fightBully() {
     openUI(); const q = match.study.question;
@@ -118,7 +119,7 @@ function meetBully() {
       if (r === 'next') return { ok: true, step: match.step, reward: '“오, 좀 하는데?”', then: ['다음 문제', fightBully] };
       if (r === 'win') return { ok: true, step: match.step, reward: '“쳇, 제법이네. 지나가.”' };
       return { ok: false, message: `“크크, 내가 이겼다!” ${revealHit()}` };
-    }, () => (match.result ? closeUI() : back()));
+    }, back);
   }
 }
 function endDalgona(r) {
@@ -334,14 +335,23 @@ async function buildInterior(id) {
     t.position.set(13.85,2.15,5); g.add(t);
   }
   const bully = id === 'arcade' ? makeBully() : null;
-  if (bully) { bully.position.set(BULLY.x, 0, BULLY.z); const bullyTag = label('봉구 형'); bullyTag.position.set(BULLY.x, 2.12, BULLY.z); g.add(bully, bullyTag); }
+  const bullyTag = bully && label('봉구 형'), slide = bully && slidingDoor(g);
+  if (bully) g.add(bully, bullyTag);
   const goal = mainOf(game,id);
   let phase = 0;
   function animate(dt) {
     updateArcade?.(dt);
     updateSteam?.(dt,P);
     updateBath?.(dt, P);
-    bully?.tick(dt, P);
+    if (bully) {
+      if (!town.transit && !pausedAt) match.move(dt, P);
+      bully.visible = match.phase !== 'gone'; bullyTag.visible = bully.visible && match.z < 5.7; // 문을 나서면 이름표도 숨김
+      bully.position.set(match.x, 0, match.z); bully.rotation.y = match.yaw; bullyTag.position.set(match.x, 2.12, match.z);
+      if (bully.visible) bully.tick(dt, match.v);
+      if (slide(dt, match.phase === 'out' && match.z > 4.4)) sfx.open();
+      const d = match.dist(P); // 몸이 겹치면 플레이어가 비켜남
+      if (bully.visible && d < BULLY.gap && d > .001) { const k = (BULLY.gap - d) / d, q = move2(interiors.arcade.boxes, P.x, P.z, (P.x - match.x) * k, (P.z - match.z) * k, WALK.r); P.x = q.x; P.z = q.z; }
+    }
     if(fan)fan.rotation.z-=dt*7;
     actors.forEach((m,i) => {
       m.tick(dt,P);
@@ -1015,7 +1025,7 @@ function frame(now) {
     const [x,z]=neighborsOutside[i].at;
     tag.visible=active && town.place==='out' && Math.hypot(x-P.x,z-P.z)<4.5;
   });
-  if (active && match.blocks({ x: P.x, z: P.z, place: town.place })) meetBully();
+  if (town.place !== 'arcade') match.reset(); else if (active && match.challenges(P)) meetBully();
   const t = active && !truck.dragging ? lookTarget() : null;
   heart.visible = t?.kind === 'eve';
   if (heart.visible) heart.position.y = .59 + .014*Math.sin(now*.004);
