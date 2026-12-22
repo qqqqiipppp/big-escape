@@ -6,28 +6,34 @@ const SKIN = 0xf0b98a, BLUSH = 0xe08f6a, HAIR = 0x3a2018, INK = 0x2a1712, WHITE 
 const lathe = (g, c, x, y, z, pts, sx = 1, sz = 1, seg = 32) => { const m = add(g, new T.LatheGeometry((pts[0][1] > pts.at(-1)[1] ? [...pts].reverse() : pts).map(p => new T.Vector2(...p)), seg), c, x, y, z); m.scale.set(sx, 1, sz); return m; };
 const turn = (m, x = 0, y = 0, z = 0) => { m.rotation.set(x, y, z); return m; };
 
+// 얼굴 윤곽: [높이, 반너비, 앞면 z, 뒷면 z] — 정수리 → 이마 → 광대 → 턱 모서리 → 턱 끝
+const FORM = [[.212, .012, .0, -.03], [.2, .072, .06, -.098], [.17, .115, .11, -.142], [.12, .142, .146, -.168], [.075, .15, .16, -.176], [.045, .152, .163, -.176], [.012, .152, .15, -.173], [-.025, .156, .153, -.165], [-.06, .153, .157, -.148], [-.09, .144, .16, -.124], [-.114, .135, .166, -.1], [-.148, .119, .154, -.062], [-.175, .1, .16, -.024], [-.2, .076, .165, .022], [-.222, .05, .156, .066], [-.234, .012, .128, .1]];
+const form = y => { y = Math.max(-.234, Math.min(.212, y)); let i = 1; while (y < FORM[i][0]) i++; const q = k => FORM[Math.max(0, Math.min(FORM.length - 1, k))], [a, b, c, d] = [q(i - 2), q(i - 1), q(i), q(i + 1)], t = (b[0] - y) / (b[0] - c[0]); return [1, 2, 3].map(k => { const m = (c[k] - a[k]) / 2, n = (d[k] - b[k]) / 2; return (2 * t ** 3 - 3 * t * t + 1) * b[k] + (t ** 3 - 2 * t * t + t) * m + (3 * t * t - 2 * t ** 3) * c[k] + (t ** 3 - t * t) * n; }); };
+const E = 2.35, surf = (x, y) => { const [w, f, b] = form(y), c = (f + b) / 2 + (f - b) * .08; return c + (f - c) * Math.max(0, 1 - Math.abs(x / w) ** E) ** (1 / E); }; // 얼굴 겉면의 z
+
 function face(h) {
-  const skull = new T.SphereGeometry(1, 44, 34), v = skull.attributes.position; // 한 덩어리 얼굴: 아래로 갈수록 턱이 각지게
-  for (let i = 0; i < v.count; i++) { const x = v.getX(i), y = v.getY(i), z = v.getZ(i), k = Math.max(0, -y), jaw = Math.sin(Math.min(1, k / .8) * Math.PI) * .13 + k * k * .2; v.setXYZ(i, x * (.178 + jaw * .115), .003 + y * (y < 0 ? .2 : .204), z * (.178 + jaw * .1) + k * .014); }
-  skull.computeVertexNormals(); add(h, skull, SKIN);
-  oval(h, SKIN, 0, -.15, .098, .05, .034, .046, 24);
+  const n = 46, rows = 44, P = [], I = [];
+  for (let j = 0; j <= rows; j++) { const y = -.011 + .223 * Math.cos(j / rows * Math.PI), [w, f, b] = form(y), c = (f + b) / 2 + (f - b) * .08; for (let i = 0; i <= n; i++) { const t = i / n * Math.PI * 2, C = Math.cos(t), S = Math.sin(t), k = v => Math.sign(v) * Math.abs(v) ** (2 / E); P.push(w * k(S), y, c + (C > 0 ? f - c : c - b) * k(C)); if (i && j) { const q = j * (n + 1) + i, u = q - n - 1; I.push(u - 1, q - 1, u, u, q - 1, q); } } }
+  const skull = new T.BufferGeometry(); skull.setAttribute('position', new T.Float32BufferAttribute(P, 3)); skull.setIndex(I); skull.computeVertexNormals(); { const N = skull.attributes.normal, v = new T.Vector3(), q = new T.Vector3(); for (let j = 0; j <= rows; j++) { const a = j * (n + 1), b = a + n; v.fromBufferAttribute(N, a).add(q.fromBufferAttribute(N, b)).normalize(); N.setXYZ(a, v.x, v.y, v.z); N.setXYZ(b, v.x, v.y, v.z); } }
+  add(h, skull, SKIN);
   for (const s of [-1, 1]) {
-    oval(h, SKIN, s * .178, -.03, .006, .03, .048, .026, 18); oval(h, BLUSH, s * .188, -.03, .024, .012, .027, .008);
-    const e = group(h, s * .07, .004, .163); e.rotation.y = s * .33;
+    oval(h, SKIN, s * .16, -.022, -.018, .02, .045, .028, 20); oval(h, BLUSH, s * .17, -.022, -.002, .009, .025, .01);
+    const e = group(h, s * .064, .012, surf(.064, .012) - .004); e.rotation.y = s * .24; e.scale.setScalar(.9);
     oval(e, INK, 0, 0, 0, .042, .029, .012, 22); oval(e, WHITE, 0, -.003, .004, .038, .024, .012, 22); oval(e, 0x5a3420, -s * .006, -.002, .013, .017, .019, .006, 18); oval(e, INK, -s * .006, -.002, .017, .009, .011, .004, 14); oval(e, WHITE, -s * .012, .006, .02, .004, .004, .002);
     oval(e, SKIN, 0, .019, .009, .046, .016, .015, 22).rotation.z = -s * .16; line(e, INK, .0038, [-.043, .008 + s * .006, .012], [0, .009, .022], [.043, .008 - s * .006, .012]); // 졸린 듯 내려온 눈꺼풀
     line(e, HAIR, .0105, [-s * .046, .034, .012], [-s * .008, .046, .02], [s * .044, .06, .004]); pack(e);
-    oval(h, BLUSH, s * .118, -.07, .132, .027, .017, .012).rotation.y = s * .75;
+oval(h, 0xe6a67c, s * .098, -.055, surf(.098, -.055) - .004, .026, .014, .007).rotation.y = s * .62;
   }
-  oval(h, SKIN, 0, -.042, .178, .026, .03, .032, 20); oval(h, SKIN, 0, -.008, .172, .015, .036, .018, 16); for (const s of [-1, 1]) oval(h, SKIN, s * .02, -.052, .176, .014, .014, .016);
-  line(h, 0x9c4634, .0055, [-.05, -.112, .156], [-.012, -.12, .172], [.03, -.114, .168], [.062, -.098, .148]); line(h, 0xc9805c, .003, [-.02, -.143, .164], [.004, -.146, .166], [.026, -.142, .163]);
-  const band = group(h, .106, -.038, .1545); band.rotation.set(0, .62, .5); box(band, 0xe7c79a, 0, 0, .004, .058, .02, .006); box(band, 0xf6e3bf, 0, 0, .0075, .02, .018, .003); for (let i = 0; i < 6; i++) oval(band, 0xb98f5c, (i < 3 ? -.02 : .02) + (i % 3 - 1) * .004, (i % 3 - 1) * .005, .0074, .0012, .0012, .001, 6); pack(band); // 볼의 반창고
+  const nose = new T.LatheGeometry([[0, .058], [.0085, .046], [.0105, .02], [.013, 0], [.019, -.02], [.0195, -.031], [.012, -.041], [0, -.043]].reverse().map(q => new T.Vector2(...q)), 20), nv = nose.attributes.position; for (let i = 0; i < nv.count; i++) { const y = nv.getY(i); nv.setZ(i, nv.getZ(i) * 1.1 + Math.max(0, .05 - y) * .3); } nose.computeVertexNormals(); add(h, nose, SKIN, 0, -.022, .15); // 콧대에서 콧방울까지 한 덩어리
+  for (const s of [-1, 1]) { oval(h, SKIN, s * .0165, -.054, .167, .0105, .0105, .013, 16); oval(h, 0x8a5136, s * .0085, -.0635, .176, .0045, .0025, .005, 10); }
+  const lip = (y, pts, c, w) => line(h, c, w, ...pts.map(([x, d]) => [x, y + d, surf(x, y + d) + .0015])); lip(-.112, [[-.044, .002], [-.016, -.002], [.02, 0], [.05, .012]], 0x8f4032, .0042); lip(-.122, [[-.026, .001], [0, -.002], [.028, .002]], 0xc98264, .0045); lip(-.138, [[-.02, 0], [.004, -.002], [.024, .001]], 0xd49a70, .0022);
+  const band = group(h, .092, -.035, surf(.092, -.035) + .001); band.rotation.set(0, .5, .5); band.scale.setScalar(.85); box(band, 0xe7c79a, 0, 0, .004, .058, .02, .006); box(band, 0xf6e3bf, 0, 0, .0075, .02, .018, .003); for (let i = 0; i < 6; i++) oval(band, 0xb98f5c, (i < 3 ? -.02 : .02) + (i % 3 - 1) * .004, (i % 3 - 1) * .005, .0074, .0012, .0012, .001, 6); pack(band); // 볼의 반창고
   // 뽀글 파마: 겹겹이 말린 컬
-  oval(h, HAIR, 0, .085, -.04, .205, .17, .19, 28);
+  oval(h, HAIR, 0, .085, -.042, .182, .168, .183, 28);
   let k = 0; const curl = (x, y, z, r) => { const g = new T.TorusGeometry(r * .62, r * .5, 7, 12); turn(add(h, g, k++ % 4 ? HAIR : 0x54301f, x, y, z), Math.sin(k * 1.7) * .9, k * 2.4, Math.cos(k) * .8); };
-  for (let j = 0; j < 7; j++) { const a = -.42 + j * .33, n = Math.round(17 * Math.cos(a - .12)) + 3; for (let i = 0; i < n; i++) { const t = i / n * 6.283 + j * .4, x = Math.sin(t) * Math.cos(a), z = Math.cos(t) * Math.cos(a), y = Math.sin(a); if (z > .3 && y < .52) continue; curl(x * .222, .085 + y * .19, -.035 + z * .205, .038 + (k * 7 % 5) * .003); } }
-  for (let i = -3; i <= 3; i++) { curl(i * .049, .152 - Math.abs(i) * .006, .163 - i * i * .009, .035); if (i > -3) curl(i * .05 - .025, .19 - Math.abs(i) * .008, .138 - i * i * .008, .04); }
-  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) curl(s * .186, -.02 - i * .042, -.04 - i * .02, .03 - i * .002);
+  for (let j = 0; j < 7; j++) { const a = -.42 + j * .33, n = Math.round(17 * Math.cos(a - .12)) + 3; for (let i = 0; i < n; i++) { const t = i / n * 6.283 + j * .4, x = Math.sin(t) * Math.cos(a), z = Math.cos(t) * Math.cos(a), y = Math.sin(a); if (z > .3 && y < .52) continue; curl(x * .2, .085 + y * .185, -.038 + z * .198, .038 + (k * 7 % 5) * .003); } }
+  for (let i = -3; i <= 3; i++) { curl(i * .044, .15 - Math.abs(i) * .005, .143 - i * i * .009, .033); if (i > -3) curl(i * .045 - .0225, .185 - Math.abs(i) * .008, .122 - i * i * .008, .038); }
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) curl(s * .163, -.02 - i * .038, -.062 - i * .016, .028 - i * .002);
   pack(h);
 }
 function hand(a, s, pose) { // 손목 끝이 원점, 손가락은 -y
@@ -54,8 +60,8 @@ function leg(p, s) {
   for (let i = 0; i < 5; i++) { box(f, 0xe9e4d6, 0, .052 - i * .014, .036 + i * .017, .05, .0065, .008).rotation.x = -.7; } box(f, WHITE, 0, .075, .032, .046, .05, .012).rotation.x = -.2; for (const [z, L] of [[.03, .19]]) { oval(f, 0xf1eadb, 0, -.062, z, .0665, .018, .147, 28); oval(f, RED, 0, -.064, z, .0675, .005, .149, 28); void L; } pack(f); pack(up); pack(low); return { up, low, f };
 }
 export function makeBully() {
-  const root = group(); root.name = 'Bully'; const p = group(root), hips = group(p), torso = group(p), head = group(torso, 0, 1.69, .014); head.scale.setScalar(.94);
-  face(head); lathe(torso, SKIN, 0, 0, .004, [[.105, 1.395], [.08, 1.425], [.062, 1.455], [.055, 1.5], [.057, 1.6]], 1, .96, 28); for (const s of [-1, 1]) line(torso, SKIN, .009, [s * .046, 1.53, .03], [s * .03, 1.47, .05], [s * .012, 1.425, .066]); oval(torso, 0xe3a878, 0, 1.485, .056, .011, .014, .01, 14); // 목 · 목울대
+  const root = group(); root.name = 'Bully'; const p = group(root), hips = group(p), torso = group(p), head = group(torso, 0, 1.715, .012); head.scale.setScalar(.94);
+  face(head); lathe(torso, SKIN, 0, 0, .004, [[.105, 1.395], [.08, 1.425], [.062, 1.455], [.055, 1.5], [.057, 1.6]], 1, .96, 28); for (const s of [-1, 1]) line(torso, 0xe8b080, .0022, [s * .042, 1.53, .037], [s * .03, 1.48, .049], [s * .014, 1.432, .07]); // 목 · 옅은 힘줄
   lathe(hips, DENIM, 0, 0, 0, [[0, .775], [.09, .78], [.158, .815], [.183, .875], [.177, .95], [.165, 1.0]], 1, .74, 36); lathe(hips, 0x2a1d18, 0, 0, 0, [[.163, .974], [.175, .974], [.175, 1.008], [.163, 1.008]], 1, .75, 36); box(hips, GOLD, 0, .991, .134, .062, .044, .012); box(hips, 0x2a1d18, 0, .991, .1385, .036, .02, .008); for (const s of [-1, 1]) { line(hips, 0xd9a24a, .0022, [s * .05, .968, .127], [s * .09, .93, .125], [s * .15, .915, .092]); box(hips, DENIM, s * .1, .991, .115, .014, .05, .012).rotation.y = s * .5; }
   line(hips, STEEL, .0048, [.148, .985, .085], [.198, .88, .1], [.205, .83, .02], [.175, .95, -.07]); for (let i = 0; i < 7; i++) oval(hips, STEEL, .165 + .042 * Math.sin(i / 6 * 3.1), .965 - .13 * Math.sin(i / 6 * 3.1), .09 - i * .024, .008, .011, .008, 8); // 지갑 사슬
   // 줄무늬 셔츠와 앞을 연 바람막이
@@ -80,7 +86,7 @@ export function makeBully() {
   const L = arm(torso, -1), Rr = arm(torso, 1), lg = leg(p, -1), rg = leg(p, 1); hand(L.h, -1, 'fist'); hand(Rr.h, 1, 'flat');
   // 손바닥 위로 튕기는 동전 · 풍선껌
   const coin = group(root); drum(coin, STEEL, 0, 0, 0, .02, .005, .02, 24); drum(coin, 0x8f959b, 0, .0028, 0, .013, .001, .013, 20); pack(coin);
-  const gum = add(head, new T.SphereGeometry(1, 24, 18), new T.MeshPhongMaterial({ color: 0xe59ab0, shininess: 70, specular: 0xffffff, transparent: true, opacity: .9 }), -.004, -.118, .175);
+  const gum = add(head, new T.SphereGeometry(1, 24, 18), new T.MeshPhongMaterial({ color: 0xe59ab0, shininess: 70, specular: 0xffffff, transparent: true, opacity: .9 }), -.004, -.114, .16);
   let t = 0; const WAIST = new T.Vector3(0, .98, 0), at = new T.Vector3();
   function pose(dt) {
     t += dt; const b = Math.sin(t * 2.1), toss = (t * .62) % 1, air = Math.max(0, Math.min(1, toss / .62)), h = 4 * air * (1 - air);
@@ -88,7 +94,7 @@ export function makeBully() {
     lg.up.rotation.set(-.02, -.14, -.07); lg.low.rotation.set(.04, 0, .03); lg.f.rotation.set(-.02, -.1, .04); rg.up.rotation.set(-.15, .22, .09); rg.low.rotation.x = .2; rg.f.rotation.set(-.05 + .11 * Math.max(0, Math.sin(t * 6.5)), .12, -.12); // 발끝 까딱
     L.up.rotation.set(.32, 0, -.62); L.low.rotation.set(-1.28, 0, .95); L.h.rotation.set(.2, .5, .1); Rr.up.rotation.set(-.28 - .05 * h, 0, .2); Rr.low.rotation.set(-1.32 + .14 * h, -.25, .12); Rr.h.rotation.set(-.15, Math.PI * .92, 0); // 한 손은 허리, 한 손은 동전
     head.rotation.set(.05 + .1 * h * -.6, -.16 + .12 * Math.sin(t * .7), .07); root.updateMatrixWorld(true); at.set(0, -.062, -.034); Rr.h.localToWorld(at); root.worldToLocal(at); coin.position.set(at.x, at.y + .012 + h * .3, at.z); coin.rotation.x = air < 1 ? air * 19 : 0;
-    const g = (t * .21) % 1, r = g < .7 ? .012 + .05 * (g / .7) ** 1.4 : g < .73 ? .066 : .009; gum.scale.setScalar(r); gum.position.z = .166 + r * .85;
+    const g = (t * .21) % 1, r = g < .7 ? .012 + .05 * (g / .7) ** 1.4 : g < .73 ? .066 : .009; gum.scale.setScalar(r); gum.position.z = .158 + r * .85;
   }
   pose(0); root.tick = (dt, target) => { pose(dt); if (target) root.rotation.y = Math.atan2(target.x - root.position.x, target.z - root.position.z); };
   return root;
