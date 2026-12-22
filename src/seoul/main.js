@@ -1,5 +1,7 @@
 import { BOX, vectorSet, faceChaser } from './vector.js';
 import { makeRice } from './rice.js';
+import { makeBully } from '../art/bully.js';
+import { BULLY, makeMatch } from './bully-match.js';
 import { makeDalgonaStand, makePhoneBooth, makeAbacus } from './street-props.js';
 import { SHAPES } from './dalgona.js';
 import { createDalgonaUI } from './dalgona-ui.js';
@@ -102,6 +104,22 @@ function openDalgona() {
     dalgonaSpot.candy = dalgonaSpot.last = names[Math.floor(dalgonaRnd() * names.length)];
     return { ok: true, reward: '달고나를 받았어요!', then: ['모양 뽑기', openDalgona] };
   }, closeUI);
+}
+// 봉구 형과 대결: 교과 세 문제. 다 맞히면 아무 일 없음, 하나라도 틀리면 하트 1개
+const match = makeMatch(study(0xb0196, BULLY.need));
+function meetBully() {
+  const back = () => { match.leave(); closeUI(); };
+  openUI(); sfx.grumble();
+  ui.message('봉구 형', match.study.correct ? '어딜 가! 아직 안 끝났어.' : '야, 꼬맹이! 여긴 내 구역이야.\n세 문제를 다 맞히면 그냥 보내 줄게.\n하나라도 틀리면… 하트 하나 내놔!', '한 판 붙기', fightBully, ['나중에', back]);
+  function fightBully() {
+    openUI(); const q = match.study.question;
+    ui.askQuiz('봉구 형과 대결', q, { board: false, endOnWrong: true, step: match.step, choices: q.type === 'word' ? q.options : null }, input => {
+      const r = match.answer(input);
+      if (r === 'next') return { ok: true, step: match.step, reward: '“오, 좀 하는데?”', then: ['다음 문제', fightBully] };
+      if (r === 'win') return { ok: true, step: match.step, reward: '“쳇, 제법이네. 지나가.”' };
+      return { ok: false, message: `“크크, 내가 이겼다!” ${revealHit()}` };
+    }, () => (match.result ? closeUI() : back()));
+  }
 }
 function endDalgona(r) {
   last = performance.now();
@@ -315,12 +333,15 @@ async function buildInterior(id) {
     const t = label('기차 타는 문','#ffe9a8');
     t.position.set(13.85,2.15,5); g.add(t);
   }
+  const bully = id === 'arcade' ? makeBully() : null;
+  if (bully) { bully.position.set(BULLY.x, 0, BULLY.z); const bullyTag = label('봉구 형'); bullyTag.position.set(BULLY.x, 2.12, BULLY.z); g.add(bully, bullyTag); }
   const goal = mainOf(game,id);
   let phase = 0;
   function animate(dt) {
     updateArcade?.(dt);
     updateSteam?.(dt,P);
     updateBath?.(dt, P);
+    bully?.tick(dt, P);
     if(fan)fan.rotation.z-=dt*7;
     actors.forEach((m,i) => {
       m.tick(dt,P);
@@ -994,6 +1015,7 @@ function frame(now) {
     const [x,z]=neighborsOutside[i].at;
     tag.visible=active && town.place==='out' && Math.hypot(x-P.x,z-P.z)<4.5;
   });
+  if (active && match.blocks({ x: P.x, z: P.z, place: town.place })) meetBully();
   const t = active && !truck.dragging ? lookTarget() : null;
   heart.visible = t?.kind === 'eve';
   if (heart.visible) heart.position.y = .59 + .014*Math.sin(now*.004);
@@ -1052,4 +1074,4 @@ addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
 
-if (params.has('debug')) window.__s = {truck,dalgona,dalgonaSpot,spots,vector,useVector,stats,skip: m => { startTime -= m * 60000; }, friend,cheolsu,wisp,useTiffin,tiffinMesh,talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
+if (params.has('debug')) window.__s = {match,truck,dalgona,dalgonaSpot,spots,vector,useVector,stats,skip: m => { startTime -= m * 60000; }, friend,cheolsu,wisp,useTiffin,tiffinMesh,talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
