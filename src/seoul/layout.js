@@ -54,7 +54,9 @@ function walls(x0,x1,z0,z1) {
 // The 56 trunks are consecutive in the exported collision list. Stagger opposite sidewalks.
 const trees = street.blocks.slice(56,112);
 export const avenues = trees.filter((_,i)=>i<44 ? i%2===0 : [45,46,48,50,53,55].includes(i));
-const blocks = [...street.blocks.slice(0,56),...avenues,...street.blocks.slice(112)];
+// 가게 앞 화분 8개 중 절반만 남김: 치운 것 [x, z] (문구상·의원·삼보 랜드·세탁소)
+export const NO_POTS = [[-17.759,-4.871],[3.088,-4.871],[-3.088,4.871],[17.759,4.871]];
+const blocks = [...street.blocks.slice(0,56).filter(([x,z])=>!NO_POTS.some(p=>p[0]===x&&p[1]===z)),...avenues,...street.blocks.slice(112)];
 export function outdoorBoxes() {
   const out = [...walls(X-26.51, X+24.04, Z-39.33, Z+11.33), ...bounds(blocks,X,Z)];
   for (const sign of [-1,1]) {

@@ -17,7 +17,7 @@ function ring(g,c,x,y,z,r,t=.014){
   m.position.set(x,y,z);g.add(m);return m;
 }
 // Baked models group triangles by material. Retire only geometry fully inside replaced displays.
-function clearDisplay(root,inside){
+export function clearDisplay(root,inside){
   root.traverse(m=>{
     if(!m.isMesh)return;
     const geo=m.geometry, v=geo.attributes.position, idx=geo.index;

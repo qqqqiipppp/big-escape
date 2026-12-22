@@ -11,7 +11,8 @@ import { landscape } from './landscape.js';
 import { summerStreet,summerRoom,syncClocks,updateClocks } from './summer88.js';
 import { alley } from './alley88.js';
 import {seoulStation,departureBoard,sambo,arcadeSign,gupo,marketSign} from './facades.js';
-import {stationery,stationeryFront,market,marketFront,arcade} from './shops.js';
+import { bathSteam } from './bath-steam.js';
+import {clearDisplay,stationery,stationeryFront,market,marketFront,arcade} from './shops.js';
 import { neighborsOutside, dropPoint } from './street.js';
 import { enlargeCart, prize, asawon, schoolPosters } from './details.js';
 import { poseChaser } from '../art/motion.js';
@@ -24,7 +25,7 @@ import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { getConfig } from '../session-config.js';
 import { makeRng } from '../maze.js';
-import { TOWN, ROADS, BUILDINGS, byId, INTERIORS, NPCS, START, sameSpace, TRAIN_DOOR, RICE, DALGONA, PHONE, ABACUS, CLUE_ORDER, CHASER_DEF, heightAt, outdoorBoxes, interiorBoxes, arrange, doorPoint, doorOutside, interiorSpawn } from './layout.js';
+import { TOWN, ROADS, BUILDINGS, byId, INTERIORS, NPCS, START, sameSpace, TRAIN_DOOR, RICE, DALGONA, PHONE, ABACUS, NO_POTS, CLUE_ORDER, CHASER_DEF, heightAt, outdoorBoxes, interiorBoxes, arrange, doorPoint, doorOutside, interiorSpawn } from './layout.js';
 import { WALK, BIKE, stepWalk, stepBike, hourAt, lightAt, clockText, buildGrid, mountSpot } from './move.js';
 import { makeTown, beginTransit, enter, exit, cancelTransit, status, mapName, mainOf, pieces, onReward, talk, nextTrivia, answerTrivia, tryMount, dismount, makeChaser, onPlayerMoved, stepChaser, sendBack, backOff, isSafe, npcsIn, FOLLOW } from './town.js';
 import { ticketPieceTex, TICKET } from './dress.js';
@@ -221,6 +222,7 @@ asawon(city);
 seoulStation(city);
 landscape(city);
 outdoor.add(city);
+for (const [i, [x, z]] of NO_POTS.entries()) clearDisplay(city.getObjectByName('Shop_' + [0, 2, 5, 7][i]), (u, v, w) => Math.abs(u - x) < .36 && Math.abs(w - z) < .36 && v > -.05 && v < 1.15 && Math.abs(w) > 4.55);
 const updateShop = stationeryFront(outdoor,city);
 marketFront(outdoor,city);
 sambo(outdoor,city);
@@ -276,6 +278,7 @@ async function buildInterior(id) {
   syncClocks(room);
   room.position.set(I.w / 2,0,I.d / 2);
   g.add(room);
+  const updateBath = id === 'bath' ? bathSteam(g, room) : null;
   if(id==='stationery') await installDisplay(g);
   if (id === 'school') { const abacus = spotTag(spot('abacus'), makeAbacus()); abacus.position.set(ABACUS.x, .77, ABACUS.z); abacus.rotation.y = 1.25; spot('abacus').tag.scale.set(.3, .075, 1); g.add(abacus); }
   if (id === 'store') {
@@ -314,6 +317,7 @@ async function buildInterior(id) {
   function animate(dt) {
     updateArcade?.(dt);
     updateSteam?.(dt,P);
+    updateBath?.(dt, P);
     if(fan)fan.rotation.z-=dt*7;
     actors.forEach((m,i) => {
       m.tick(dt,P);
