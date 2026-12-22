@@ -5,6 +5,12 @@ import { sameSpace, INTERIORS } from './layout.js';
 
 export const BOX = { x:4.58, z:2.81 };
 export const DURATION = 10, COOLDOWN = 30;
+// 같은 곳에 있는 가장 가까운 망태할배 쪽 방향 (없으면 null)
+export function faceChaser(at, chasers) {
+  let best=null, d=Infinity;
+  for (const c of chasers) { const e=Math.hypot(c.x-at.x,c.z-at.z); if (c.place===at.place && e<d) { d=e; best=c; } }
+  return best && Math.atan2(best.x-at.x,best.z-at.z);
+}
 export function vectorSet(cfg, game) {
   const study = makeExhibitStudy(cfg.pack,cfg.diff,cfg.seed ^ 0x2c809,
     game.objects.flatMap(o=>[o.question,o.review?.question]).filter(Boolean));
@@ -21,6 +27,7 @@ export function vectorSet(cfg, game) {
       const spot=placeSpot(boxes,p,fx,fz,(x,z)=>sameSpace(INTERIORS[place],p,x,z) && !blocked(boxes,x,z,.48));
       if (spot.under) return false;
       state.at={...spot,place,yaw:Math.atan2(p.x-spot.x,p.z-spot.z)};
+      state.at.yaw=faceChaser(state.at,chasers) ?? state.at.yaw;
       state.seconds=DURATION;
       state.cooldown=COOLDOWN;
       game.items.delete('vector');

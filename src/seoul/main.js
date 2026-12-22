@@ -1,4 +1,4 @@
-import { BOX, vectorSet } from './vector.js';
+import { BOX, vectorSet, faceChaser } from './vector.js';
 import { loadVectorModels } from './vector-model.js?v=tiger-v6-pow';
 import { landscape } from './landscape.js';
 import { summerStreet,summerRoom,syncClocks,updateClocks } from './summer88.js';
@@ -94,6 +94,7 @@ function refreshVector(dt){
   if(show){
     const root=vector.seconds?live:toy;
     root.position.set(at.x,at.place==='out'?heightAt(at.x,at.z):0,at.z);
+    if(vector.seconds) at.yaw=faceChaser(at,chasers) ?? at.yaw; // 소환 중엔 늘 망태할배 쪽을 봄
     root.rotation.y=at.yaw;
     robot.position.y=1.39+.026*Math.sin(vector.seconds*3);
   }

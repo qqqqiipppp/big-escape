@@ -62,3 +62,16 @@ test('새 타이거 모델은 실제 압축 GLB이며 모바일 용량 예산을
   assert.ok(count>30000 && count<=75000);
   assert.ok(gltf.meshes.length<=16);
 });
+test('소환된 타이거는 같은 곳의 가장 가까운 망태할배 쪽을 본다',async()=>{
+  const {faceChaser}=await import('../src/seoul/vector.js');
+  const game={objects:[],items:new Set()}, v=vectorSet({seed:82,pack,diff:'mid'},game);
+  v.owned=true; game.items.add('vector');
+  const town=makeTown();town.place='out';
+  const far={place:'out',x:6.25,z:12,stunT:0,mode:'patrol'}, near={place:'out',x:9,z:p.z,stunT:0,mode:'patrol'}, inside={place:'home',x:p.x,z:p.z-1,stunT:0,mode:'patrol'};
+  assert.ok(v.summon(town,p,[],0,1,[far,near,inside]));
+  const a=v.at, want=Math.atan2(near.x-a.x,near.z-a.z);
+  assert.ok(Math.abs(a.yaw-want)<1e-9);
+  near.place='home';
+  assert.ok(Math.abs(faceChaser(a,[far,near,inside])-Math.atan2(far.x-a.x,far.z-a.z))<1e-9);
+  assert.equal(faceChaser(a,[inside]),null);
+});
