@@ -1,5 +1,10 @@
 import { BOX, vectorSet, faceChaser } from './vector.js';
 import { makeRice } from './rice.js';
+import { makeDalgonaStand, makePhoneBooth, makeAbacus } from './street-props.js';
+import { SHAPES } from './dalgona.js';
+import { createDalgonaUI } from './dalgona-ui.js';
+import { makeTruck, stepTruck, dragStep, pushOut } from './spray-truck.js';
+import { makeTruckModel, makeSmoke } from './spray-truck-model.js';
 import { makeExhibitStudy } from '../attic-safe-study.js';
 import { loadVectorModels } from './vector-model.js?v=tiger-v6-pow';
 import { landscape } from './landscape.js';
@@ -19,7 +24,7 @@ import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { getConfig } from '../session-config.js';
 import { makeRng } from '../maze.js';
-import { TOWN, ROADS, BUILDINGS, byId, INTERIORS, NPCS, START, sameSpace, TRAIN_DOOR, RICE, CLUE_ORDER, CHASER_DEF, heightAt, outdoorBoxes, interiorBoxes, arrange, doorPoint, doorOutside, interiorSpawn } from './layout.js';
+import { TOWN, ROADS, BUILDINGS, byId, INTERIORS, NPCS, START, sameSpace, TRAIN_DOOR, RICE, DALGONA, PHONE, ABACUS, CLUE_ORDER, CHASER_DEF, heightAt, outdoorBoxes, interiorBoxes, arrange, doorPoint, doorOutside, interiorSpawn } from './layout.js';
 import { WALK, BIKE, stepWalk, stepBike, hourAt, lightAt, clockText, buildGrid, mountSpot } from './move.js';
 import { makeTown, beginTransit, enter, exit, cancelTransit, status, mapName, mainOf, pieces, onReward, talk, nextTrivia, answerTrivia, tryMount, dismount, makeChaser, onPlayerMoved, stepChaser, sendBack, backOff, isSafe, npcsIn, FOLLOW } from './town.js';
 import { ticketPieceTex, TICKET } from './dress.js';
@@ -61,18 +66,47 @@ const game = setupGameFrom(arr.spec.map(b => ({ ...b, subs: b.subs.map(s => ({ .
 const town = makeTown();
 const vector = vectorSet(cfg, game);
 let figures, vectorButton;
-const riceStudy = makeExhibitStudy(cfg.pack, cfg.diff, cfg.seed ^ 0x51ce8, game.objects.flatMap(o => [o.question, o.review?.question]).filter(Boolean));
-let riceTag;
-function openRice() {
+// 살펴보면 교과 퀴즈가 나오는 물건 (선택: 하트 1개, 가득이면 쉴드)
+const assigned = game.objects.flatMap(o => [o.question, o.review?.question]).filter(Boolean);
+const study = (salt, need) => makeExhibitStudy(cfg.pack, cfg.diff, cfg.seed ^ salt, assigned, need);
+const spots = [
+  { kind: 'spot', id: 'rice', place: 'store', at: RICE, tagY: .8, name: '쌀포대', title: '구포 상회 쌀포대', credit: '두 문제를 맞히면 할머니가 선물을 줘요.', study: study(0x51ce8) },
+  { kind: 'spot', id: 'phone', place: 'out', at: PHONE, tagY: 2.72, name: '공중전화', title: '공중전화', credit: '뚜— 수화기에서 문제가 들려와요. 두 문제를 맞히면 선물을 받아요.', study: study(0x9b04e), sound: 'phone' },
+  { kind: 'spot', id: 'abacus', place: 'school', at: ABACUS, tagY: .22, name: '주판', title: '교무실 주판', credit: '차르륵, 주판알을 튕기며 두 문제를 맞혀 봐요.', study: study(0x3ab71), sound: 'abacus' },
+];
+function gift() { // 보상을 주고 알림 문구를 돌려줌
+  const r = reward(game); updateStatus();
+  return r === 'heart' ? `하트 1개를 받았어요. (${game.hearts}/${MAX_HEARTS})` : r === 'shield' ? '쉴드를 얻었어요! 망태할배에게 한 번 닿아도 막아 줘요.' : '하트와 쉴드가 이미 가득 차 있어요.';
+}
+function openSpot(s) {
+  openUI(); sfx[s.sound]?.();
+  ui.askCurriculumExhibit({ title: s.title, credit: s.credit, study: s.study, onClose: closeUI, onPass() { s.tag.visible = false; sfx.pick(); return { reward: gift() }; } });
+}
+function spotTag(s, model) { // 이름표를 달고 모형을 돌려줌
+  s.tag = label(s.name, '#ffda79'); s.tag.position.y = s.tagY; s.tag.material.depthTest = true; s.tag.scale.set(.56, .14, 1);
+  model.add(s.tag); return model;
+}
+const spot = id => spots.find(s => s.id === id);
+// 달고나: 교과 한 문제 = 달고나 하나. 깨지면 새 문제, 성공은 한 판에 한 번
+const dalgonaSpot = { kind: 'dalgona', at: DALGONA, tagY: 1.08, name: '달고나', study: study(0x6da19, Infinity), candy: null, won: false };
+const dalgonaRnd = makeRng(cfg.seed ^ 0x0da1);
+function openDalgona() {
   openUI();
-  ui.askCurriculumExhibit({
-    title: '구포 상회 쌀포대', credit: '두 문제를 맞히면 할머니가 선물을 줘요.',
-    study: riceStudy, onClose: closeUI, onPass() {
-      const r = reward(game);
-      riceTag.visible = false; sfx.pick(); updateStatus();
-      return { reward: r === 'heart' ? `하트 1개를 받았어요. (${game.hearts}/${MAX_HEARTS})` : r === 'shield' ? '쉴드를 얻었어요! 망태할배에게 한 번 닿아도 막아 줘요.' : '하트와 쉴드가 이미 가득 차 있어요.' };
-    },
-  });
+  if (dalgonaSpot.candy) return dalgona.open(dalgonaSpot.candy);
+  const q = dalgonaSpot.study.question;
+  ui.askQuiz('달고나 뽑기', q, { board: false, endOnWrong: true, credit: '한 문제를 맞히면 달고나를 하나 받아요.', step: '문제 풀기', choices: q.type === 'word' ? q.options : null }, input => {
+    if (!dalgonaSpot.study.answer(input).right) return { ok: false, message: '', then: ['새 문제', openDalgona] };
+    const names = Object.keys(SHAPES).filter(n => n !== dalgonaSpot.last);
+    dalgonaSpot.candy = dalgonaSpot.last = names[Math.floor(dalgonaRnd() * names.length)];
+    return { ok: true, reward: '달고나를 받았어요!', then: ['모양 뽑기', openDalgona] };
+  }, closeUI);
+}
+function endDalgona(r) {
+  last = performance.now();
+  if (r === 'later') return closeUI();
+  dalgonaSpot.candy = null;
+  if (r === 'win') { dalgonaSpot.won = true; dalgonaSpot.tag.visible = false; sfx.pick(); return ui.message('달고나 뽑기 성공!', gift(), '확인', closeUI); }
+  ui.message('달고나가 깨졌어요', '새 문제를 맞히면 다시 도전할 수 있어요.', '새 문제', openDalgona, ['그만하기', closeUI]);
 }
 async function installDisplay(g) {
   figures = await loadVectorModels(renderer,loadModel);
@@ -116,7 +150,7 @@ function refreshVector(dt){
   if(vectorButton && vectorButton.textContent!==vectorCaption()) vectorButton.textContent=vectorCaption();
 }
 function useVector(){
-  if(!canAct() || !vector.owned) return;
+  if(!canUse() || !vector.owned) return;
   if(vector.seconds) return warn('망태할배가 멈춰 있어요.');
   if(vector.at) return warn(placeName(vector.at.place)+'에 놓인 피규어를 다시 주워요.');
   if(town.bike.riding) return warn('자전거에서 내려 소환해요.');
@@ -212,6 +246,9 @@ city.traverse(m => { if (m.isMesh) streetMaterials.add(m.material); });
 alley(city);
 summerStreet(city);
 syncClocks(city);
+for (const [s, make] of [[dalgonaSpot, makeDalgonaStand], [spot('phone'), makePhoneBooth]]) {
+  const m = spotTag(s, make()); m.position.set(s.at.x, heightAt(s.at.x, s.at.z), s.at.z); m.rotation.y = Math.PI; outdoor.add(m);
+}
 const interiors = {};
 const people = {
   mom:[null,1.48], grocer:['granny',1.48],
@@ -240,10 +277,9 @@ async function buildInterior(id) {
   room.position.set(I.w / 2,0,I.d / 2);
   g.add(room);
   if(id==='stationery') await installDisplay(g);
+  if (id === 'school') { const abacus = spotTag(spot('abacus'), makeAbacus()); abacus.position.set(ABACUS.x, .77, ABACUS.z); abacus.rotation.y = 1.25; spot('abacus').tag.scale.set(.3, .075, 1); g.add(abacus); }
   if (id === 'store') {
-    const rice = makeRice(); rice.position.set(RICE.x, 0, RICE.z);
-    riceTag = label('쌀포대', '#ffda79'); riceTag.position.y = .8; riceTag.scale.set(.56, .14, 1); riceTag.material.depthTest = true;
-    rice.add(riceTag); g.add(rice);
+    const rice = spotTag(spot('rice'), makeRice()); rice.position.set(RICE.x, 0, RICE.z); g.add(rice);
   }
   const prop = room.getObjectByName(I.action);
   const start = prop.position.clone();
@@ -335,6 +371,35 @@ neighbors[0].add(heart);
 const walkCat = animatePet(neighbors[0], eve, heightAt);
 for (const c of chasers) trackMotion(c, 'mangtae', c.mesh, { maxSpeed: c.speed });
 // [12-14] 연탄 괴물: 낮에만 골목을 돌아다님, 부딪히면 검댕 (체력 피해 없음). 모형은 assets/cast/briquette.glb 그대로
+// 소독차 (가끔 큰길을 지나감 → 지나친 아이가 저절로 연기를 따라 달림)
+const truck = makeTruck(makeRng(seed ^ 0x50d0)), truckM = makeTruckModel(), smoke = makeSmoke(outdoor);
+outdoor.add(truckM.g);
+const mist = document.createElement('div'); mist.id = 'mist';
+mist.style.cssText = 'position:fixed;inset:0;background:radial-gradient(#ffffffc0,#fffffff2);opacity:0;pointer-events:none';
+$('view').after(mist); // 화면 표시(하트·지도)는 가리지 않음
+let truckHum = null, truckT = 0;
+function truckStep(dt) {
+  const ev = stepTruck(truck, { x: P.x, z: P.z, place: town.place, riding: town.bike.riding }, dt);
+  if (ev === 'start') { warn('부아앙— 어디선가 소독차 소리가 들려요!', 2.6); sfx.honk(); }
+  if (ev === 'grab') { keys.clear(); if (wipeMode) soot.togglePc(); warn('와, 소독차다! 나도 모르게 따라가요!', 3); stats.truck++; }
+  if (ev === 'release') { invuln = hitGuard = Math.max(invuln, PROTECT.afterUI ?? 3); warn('헉헉, 나도 모르게 따라갔네!', 2.6); }
+  if (truck.dragging) invuln = hitGuard = Math.max(invuln, .5); // 따라가는 동안은 붙잡히지 않음
+  for (const o of [town.bike.riding ? bike : P, ...chasers, briq, friend, eve]) if (o.place === undefined || o.place === 'out') if (o !== P || town.place === 'out') pushOut(truck, o);
+}
+function truckDraw(dt, light) {
+  const on = truck.mode !== 'wait', run = truck.mode === 'run' && truck.t > .7; truckT += dt;
+  truckM.g.visible = run || (truck.mode === 'fade' && truck.t < .8);
+  if (truckHum) { truckHum.x = truck.x; truckHum.z = truck.z; truckHum.vol = truck.mode === 'run' ? 1 : 0; }
+  let src = null;
+  if (on) {
+    const y = heightAt(truck.x, truck.z), back = truck.mode === 'run' && truck.t > 1.3;
+    truckM.g.position.set(truck.x, y, truck.z); truckM.g.rotation.y = truck.dir * Math.PI / 2;
+    truckM.body.position.y = .012 * Math.sin(truckT * 38); truckM.body.rotation.z = .006 * Math.sin(truckT * 17);
+    for (const w of truckM.wheels) w.rotation.x += truck.v * dt / .34;
+    if (truck.mode === 'run' || truck.t < 1) src = { x: back ? truck.x - truck.dir * 2.5 : truck.x, y: y + 1.15, z: truck.z, spread: back ? .3 : 1.1 };
+  }
+  mist.style.opacity = smoke.step(dt, src, camera.position, light) * .42;
+}
 const briq = createBriquette(grids.out, makeRng(seed ^ 0xb71c));
 const briqMesh = await actor('briquette', 1.35); outdoor.add(briqMesh);
 const briqMats = []; briqMesh.traverse(m => { if (m.isMesh) briqMats.push(m.material); });
@@ -357,13 +422,15 @@ function protectAfterUI() {
   hitGuard = Math.max(hitGuard, PROTECT.afterUI);
 }
 const sackRnd = makeRng(seed ^ 0x5ac4); // 망태할배 피격 분기 (시드 난수)
-const stats = { hits: 0, normal: 0, sack: 0, sackWin: 0, sackLose: 0, shield: 0, eveSaves: 0, soot: 0, tiffin: 0, talks: 0, wisp: 0 }; // 한 판 기록 (QA·디버그 __s.stats)
+const stats = { hits: 0, normal: 0, sack: 0, sackWin: 0, sackLose: 0, shield: 0, eveSaves: 0, soot: 0, tiffin: 0, talks: 0, wisp: 0, truck: 0 }; // 한 판 기록 (QA·디버그 __s.stats)
 // ---------- 진행 상태 ----------
 const warnEl = $('warn'); let warnT = 0;
 function warn(text, sec = 2.5) { warnEl.textContent = text; warnEl.style.opacity = 1; warnT = sec; }
+const dalgona = createDalgonaUI({ sfx, onEnd: endDalgona });
+const mini = () => sack.active || dalgona.active; // 미니게임 중: 동네는 멈춤
 const sack = createSackUI({ touch: TOUCH, makeTilt, sfx, onEnd: endSack });
 let wipeMode = false; // PC: 검댕 닦기 모드 (마우스 커서로 문지름, 이동은 그대로)
-const soot = createSootUI({ view: $('view'), rnd: makeRng(seed ^ 0x5007), sfx, busy: () => ui.isOpen() || sack.active || !!pausedAt || !startTime,
+const soot = createSootUI({ view: $('view'), rnd: makeRng(seed ^ 0x5007), sfx, busy: () => ui.isOpen() || mini() || !!pausedAt || !startTime,
   onWipeMode: on => { wipeMode = on; document.body.classList.toggle('wiping', on); if (on) { if (!TOUCH) controls.unlock(); warn('마우스로 검댕을 문질러 닦아요. 다 닦거나 Q를 다시 누르면 돌아와요.', 2.6); } else if (!TOUCH && !inUI && !pausedAt && startTime) controls.lock(); updateStatus(); },
   onClear: () => { warn('검댕을 깨끗이 닦았어요!', 1.8); updateStatus(); } });
 const josa = (w, a = '을', b = '를') => ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? a : b);
@@ -422,7 +489,7 @@ export const session = {
   start() {
     if (startTime) return;
     sound.start('seoul'); startTime = performance.now(); document.body.classList.add('started');
-    if (!trainHum) { trainHum = sound.addEmitter({ kind: 'train', x: 88, y: 2, z: 43, room: 'out', range: 45, vol: 0 }); sound.addEmitter({ kind: 'fan', x: 3.2, y: 2.6, z: 3.5, room: 'chinese', range: 5 }); }
+    if (!trainHum) { trainHum = sound.addEmitter({ kind: 'train', x: 88, y: 2, z: 43, room: 'out', range: 45, vol: 0 }); sound.addEmitter({ kind: 'fan', x: 3.2, y: 2.6, z: 3.5, room: 'chinese', range: 5 }); truckHum = sound.addEmitter({ kind: 'spray', x: 0, y: 1, z: 0, room: 'out', range: 34, vol: 0 }); }
     if (!TOUCH) return controls.lock();
     playing = true;
     document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
@@ -453,7 +520,8 @@ function closeUI() {
   protectAfterUI();
   if (!TOUCH) controls.lock();
 }
-const canAct = () => (controls.isLocked || playing || wipeMode) && !!startTime && !pausedAt && !ui.isOpen() && !sack.active && !game.escaped && game.hearts > 0 && !town.transit && !ending;
+const canAct = () => (controls.isLocked || playing || wipeMode) && !!startTime && !pausedAt && !ui.isOpen() && !mini() && !game.escaped && game.hearts > 0 && !town.transit && !ending;
+const canUse = () => canAct() && !truck.dragging; // 소독차를 따라가는 동안은 아무 조작도 안 됨
 const playMinutes = now => startTime ? ((pausedAt || now) - startTime) / 60000 : 0;
 
 // ---------- 출입 (문 움직임 + 0.4초 전환) ----------
@@ -601,7 +669,7 @@ function endingStep(dt) { // 문이 닫히고 → 창밖 마을이 멀어짐
 
 // ---------- 자전거 ----------
 function toggleBike() {
-  if (!canAct()) return;
+  if (!canUse()) return;
   if (town.bike.riding) { dismount(town); P.x = bike.x; P.z = bike.z; P.vx = P.vz = 0; warn('자전거에서 내렸어요. (보관)', 1.6); return updateStatus(); }
   const r = tryMount(town, outBoxes, P.x, P.z);
   if (r.ok) { Object.assign(bike, { x: P.x, z: P.z, yaw: camera.rotation.y, v: 0, lean: 0 }); sfx.bell(); warn('자전거를 탔어요! 앞으로 밀면 페달, 뒤로 당기면 브레이크', 2.4); return updateStatus(); }
@@ -623,6 +691,8 @@ function lookTarget() {
     if (town.bike.riding) return best ? { kind: 'dismount', b: best.b } : null;
     for (const n of neighborsOutside) consider(n,...n.at,2.1);
     consider(FRIEND_NPC, friend.x, friend.z, 2.1);
+    for (const s of spots) if (s.place === 'out' && !s.study.passed) consider(s, s.at.x, s.at.z, 1.9);
+    if (!dalgonaSpot.won) consider(dalgonaSpot, DALGONA.x, DALGONA.z, 1.9);
     if (eve.canPet()) consider({ kind: 'eve' }, eve.x, eve.z, EVE.petRange); // [6-D] 쓰다듬기 (문보다 가까우면 우선)
     if (town.tiffin.at?.place === 'out') consider({ kind: 'tiffin' }, town.tiffin.at.x, town.tiffin.at.z, TIFFIN.pick);
     return best;
@@ -641,7 +711,7 @@ function lookTarget() {
   if (town.tiffin.at?.place === town.place) consider({ kind: 'tiffin' }, town.tiffin.at.x, town.tiffin.at.z, TIFFIN.pick);
   if(town.place==='stationery' && !vector.owned)
     consider({kind:'vectorBox'},BOX.x,BOX.z,1.65);
-  if (town.place === 'store' && !riceStudy.passed) consider({ kind: 'rice' }, RICE.x, RICE.z, 1.65);
+  for (const s of spots) if (s.place === town.place && !s.study.passed) consider(s, s.at.x, s.at.z, 1.65);
   if (I.train && P.x > I.split) consider({ kind: 'train' }, TRAIN_DOOR.x, TRAIN_DOOR.z, 1.6);
   return best;
 }
@@ -670,10 +740,11 @@ function rewardQuiz(id){
   },closeUI);
 }
 function interact() {
-  if (!canAct()) return;
+  if (!canUse()) return;
   const t = lookTarget(); if (!t) return;
   if(t.kind==='vectorBox') return openVector();
-  if (t.kind === 'rice') return openRice();
+  if (t.kind === 'spot') return openSpot(t);
+  if (t.kind === 'dalgona') return openDalgona();
   if(t.kind==='vectorPick'){
     if(vector.pick(town.place,P)){
       refreshVector(0); updateStatus(); sfx.pick();
@@ -701,7 +772,7 @@ addEventListener('keydown', e => {
 // ---------- 철가방 ----------
 const entrance = place => place === 'out' ? doorOutside(byId('chinese')) : interiorSpawn(place);
 function useTiffin() {
-  if (!canAct()) return;
+  if (!canUse()) return;
   const t = town.tiffin;
   if (!t.owned) return;
   if (t.at) return warn(t.at.place === town.place ? '철가방은 내려놓았어요. 가까이 가서 주우면 다시 쓸 수 있어요.' : `철가방은 ${t.at.place === 'out' ? '동네 길' : byId(t.at.place).name}에 두었어요.`, 2.2);
@@ -717,7 +788,7 @@ function useTiffin() {
 function takeTiffin() { if (pickTiffin(town.tiffin, town.place, P)) { sfx.pick(); updateStatus(); warn('철가방을 주웠어요. 다시 쓸 수 있어요.', 1.8); } }
 addEventListener('keydown', e => { if (e.code === 'KeyG' && !e.repeat && controls.isLocked) useTiffin(); });
 addEventListener('keydown', e => { // Q: 검댕 닦기 모드 (마우스 잠금이 풀린 상태에서도 받음)
-  if (e.code === 'KeyQ' && !e.repeat && !TOUCH && soot.active && startTime && !pausedAt && !ui.isOpen() && !sack.active) soot.togglePc();
+  if (e.code === 'KeyQ' && !e.repeat && !TOUCH && soot.active && startTime && !pausedAt && !ui.isOpen() && !mini()) soot.togglePc();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 const pad = setupTouch(renderer.domElement, $('stick'), $('knob'));
@@ -800,6 +871,12 @@ function frame(now) {
     P.x = bike.x; P.z = bike.z;
   } else if (active) {
     camera.rotation.z = 0;
+    if (truck.dragging) { // 몸이 저절로 소독차를 따라감
+      bob += dragStep(truck, P, outBoxes, dt) * 5;
+      const want = Math.atan2(-(truck.x - P.x), -(truck.z - P.z)) + .05 * Math.sin(truckT * 3), dy = Math.atan2(Math.sin(want - camera.rotation.y), Math.cos(want - camera.rotation.y));
+      camera.rotation.y += dy * Math.min(1, dt * 4); camera.rotation.x += (.02 - camera.rotation.x) * Math.min(1, dt * 4); yawT = camera.rotation.y; pitchT = camera.rotation.x;
+      ix = iz = 0; run = true;
+    }
     const [fx, fz] = face(), rx = -fz, rz = fx;
     const mx = fx * iz + rx * ix, mz = fz * iz + rz * ix, m = Math.hypot(mx, mz);
     stepWalk(boxesHere(), P, { mx: m > 1 ? mx / m : mx, mz: m > 1 ? mz / m : mz, run }, dt);
@@ -814,7 +891,7 @@ function frame(now) {
     if (trainHum) trainHum.vol = 0.3 + 0.7 * evening;
     sound.update({
       phase: !startTime ? 'idle' : game.escaped || game.hearts <= 0 || ending ? 'ended' : pausedAt ? 'paused' : 'play',
-      ui: ui.isOpen() || sack.active, chase: chasers.some(c => c.mode === 'chase' && c.place === town.place), evening,
+      ui: ui.isOpen() || mini(), chase: chasers.some(c => c.mode === 'chase' && c.place === town.place), evening,
       listener: { x: P.x, y: 1.5, z: P.z, yaw: camera.rotation.y, room: town.place },
     });
   }
@@ -826,11 +903,12 @@ function frame(now) {
   if(town.place==="out" && Math.hypot(P.x-20.5,P.z-35.7)<10) updateShop(now/1000);
   if (developT) { developT.t += dt; developT.m.material.opacity = Math.min(1, developT.t / 3); if (developT.t > 3) developT = null; }
   // 추격 (문제·대화 중 감지·피해 없음, 안전지대 제외, 출입 직후 보호)
-  if (startTime && !pausedAt && !game.escaped && game.hearts > 0 && !town.transit && !ending && !sack.active) {
+  if (startTime && !pausedAt && !game.escaped && game.hearts > 0 && !town.transit && !ending && !mini()) {
     const sheltered = ui.isOpen();
     if (!wasSheltered && sheltered) for (const c of chasers) backOff(c, { place: town.place, x: P.x, z: P.z }, gridOf, rnd); // 문제·대화 창 열림 → 물러남
     if (wasSheltered && !sheltered) protectAfterUI(); // 정답판처럼 closeUI를 거치지 않는 창도 포함
     wasSheltered = sheltered;
+    if (active) truckStep(dt);
     if (active) { // PC 포인터 잠금이 돌아올 때까지 추격과 보호 시간은 멈춰 둠
       const contacts = [];
       for (const c of chasers) {
@@ -851,7 +929,7 @@ function frame(now) {
         for (const c of chasers) if (c.place === 'out' && Math.hypot(c.x - wisp.x, c.z - wisp.z) <= WISP.hear && lureTo(c, { place: 'out', x: wisp.x, z: wisp.z }, WISP.search, 0.9)) heard++;
         warn(heard ? '히히히! 도깨비불이었어요. 가짜 조각이에요! 웃음소리를 듣고 망태할배가 이쪽으로 와요!' : '히히히! 도깨비불이었어요. 진짜 기차표 조각이 아니에요!', 3);
       }
-      if (briq.step(dt, plr, !isEvening(hourAt(playMinutes(now))), soot.active)) { // 연탄 괴물: 검댕만 (하트 그대로)
+      if (briq.step(dt, plr, !isEvening(hourAt(playMinutes(now))), soot.active || truck.dragging)) { // 연탄 괴물: 검댕만 (하트 그대로)
         soot.splat(); sfx.soot(); stats.soot++; updateStatus();
         warn(TOUCH ? '연탄 괴물과 부딪혀 검댕이 묻었어요! 손가락으로 문질러 닦아요.' : '연탄 괴물과 부딪혀 검댕이 묻었어요! Q를 누르고 마우스로 문질러 닦아요.', 3);
       }
@@ -867,7 +945,7 @@ function frame(now) {
   }
 
   soot.step(dt);
-  if (outdoor.visible && !pausedAt && !sack.active && startTime) friend.step(dt, plr, ui.isOpen());
+  if (outdoor.visible && !pausedAt && !mini() && startTime) friend.step(dt, plr, ui.isOpen());
   if (outdoor.visible) {
     cheolsu.root.position.set(friend.x, heightAt(friend.x, friend.z), friend.z); cheolsu.root.rotation.y = friend.yaw;
     cheolsu.pose(active || ui.isOpen() ? dt : 0, friend);
@@ -896,6 +974,7 @@ function frame(now) {
     const fading = briq.alpha < 1; for (const m of briqMats) { m.transparent = fading; m.opacity = briq.alpha; }
     briqMesh.tick(active ? dt * (briq.state === 'idle' ? 0.5 : 1) : 0);
   }
+  truckDraw(active ? dt : 0, Math.min(1, .45 + sun.intensity * .4));
   updateMotionStates(active ? dt : 0);
   if (outdoor.visible) {
     walkCat(active ? dt : 0,getMotionState(eve));
@@ -903,17 +982,18 @@ function frame(now) {
   }
   for (const c of chasers) { c.mesh.visible = c.place === town.place && !c.follow && !ending; c.mesh.position.set(c.x, (c.place === 'out' ? heightAt(c.x, c.z) : 0), c.z); c.mesh.rotation.y = c.yaw || 0; poseChaser(c,active && c.mesh.visible ? dt : 0,P,getMotionState(c)); }
   // 표시
+  for (const s of [spot('phone'), dalgonaSpot]) s.tag.visible = active && town.place === 'out' && !(s.won || s.study.passed) && Math.hypot(s.at.x - P.x, s.at.z - P.z) < 5;
   streetLabels.forEach((tag,i)=>{
     const [x,z]=neighborsOutside[i].at;
     tag.visible=active && town.place==='out' && Math.hypot(x-P.x,z-P.z)<4.5;
   });
-  const t = active ? lookTarget() : null;
+  const t = active && !truck.dragging ? lookTarget() : null;
   heart.visible = t?.kind === 'eve';
   if (heart.visible) heart.position.y = .59 + .014*Math.sin(now*.004);
   updateMarkers(now);
   let label = '조사하기';
   if(t?.kind==='vectorBox') label='벡터맨 상자 살펴보기';
-  else if (t?.kind === 'rice') label = '쌀포대';
+  else if (t?.kind === 'spot' || t?.kind === 'dalgona') label = t.name;
   else if(t?.kind==='vectorPick') label='피규어 줍기';
   else if (t?.kind === 'dismount') label = '입구 · 자전거 내리기';
   else if (neighborsOutside.includes(t) || t === FRIEND_NPC) label = t.label+' · 말 걸기';
@@ -925,7 +1005,7 @@ function frame(now) {
   if (startTime && (lightT -= dt) <= 0) { lightT = 0.5; const L = applyLight(now); $('floorTag').textContent = `${clockText(hourAt(playMinutes(now)))} · ${placeName(town.place)}`; void L; }
   if (startTime && (mapT -= dt) <= 0) { mapT = 0.15; drawMap(); }
   if (startTime && !game.escaped && game.hearts > 0) { const s = Math.floor(((pausedAt || now) - startTime) / 1000); timeEl.textContent = `탐색 시간 ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
-  if (!NORENDER && !sack.active) renderer.render(scene, camera); // 망태 속 화면이 다 가림
+  if (!NORENDER && !mini()) renderer.render(scene, camera); // 망태 속 화면이 다 가림
   requestAnimationFrame(frame);
 }
 // 객관식 오답을 다 골라 정답을 알려 줄 때: 하트 1개 (쉴드가 있으면 쉴드가 대신). 문제 창 안내 문구를 돌려줌
@@ -965,4 +1045,4 @@ addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
 
-if (params.has('debug')) window.__s = {vector,useVector,stats,skip: m => { startTime -= m * 60000; }, friend,cheolsu,wisp,useTiffin,tiffinMesh,talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};
+if (params.has('debug')) window.__s = {truck,dalgona,dalgonaSpot,spots,vector,useVector,stats,skip: m => { startTime -= m * 60000; }, friend,cheolsu,wisp,useTiffin,tiffinMesh,talkTo,bikeQuiz,soot,briq,sack,takeHit,eve,game,town,P,bike,chasers,interiors,go,interact,lookTarget,investigate,setLook,camera,scene,renderer,board,markers};

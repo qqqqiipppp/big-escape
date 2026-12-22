@@ -9,12 +9,13 @@ import { installFurniture } from './furniture.js';
 import { bakeStatic } from '../art/kit.js';
 import { actor, loadModel } from '../art/models.js';
 import { makeExhibitStudy } from '../attic-safe-study.js';
+import { Y2K_MODELS } from './y2k.js';
 import { SOLDIERS, makeSoldierSet, unlockSoldiers, canDropSoldiers, pickSoldiers, soldierDropSpot, dropSoldiers, tickSoldiers } from './toy-soldiers.js';
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { getConfig } from '../session-config.js';
 import { makeRng } from '../maze.js';
-import { buildBoxes, deviceBoxes, arrange, ROOMS, RIDES, NPCS, START, PET_DOOR, roomAt, levelOf, LEVELS, STAIRS, W, D } from './layout.js';
+import { buildBoxes, deviceBoxes, arrange, ROOMS, RIDES, NPCS, START, PET_DOOR, roomAt, levelOf, LEVELS, Y2K, STAIRS, W, D } from './layout.js';
 import { PHYS, makeWorld, makeBody, step, contextAction, doContext, eyeHeight, removeBox, pathLength, pathPoint, stepRide, frictionAt } from './physics.js';
 import { makeChasers, stepChasers, alertNearest, afterHit, backOff, canSee } from './chaser.js';
 import { PROTECT } from '../chase-tuning.js';
@@ -122,6 +123,25 @@ function syncSoldierScene() {
     soldierVisual.position.set(at.x, at.y + .015, at.z);
     soldierVisual.rotation.y = at.yaw;
   }
+}
+// 2000년대 초반 물건 4개: 교과 두 문제를 맞히면 보상 한 번 (선택)
+const Y2K_QUIZ = {
+  computer: { credit: '삐이익— 전화선으로 접속했더니 문제가 떴어요!', salt: 0x2b19, sound: 'modem' },
+  cereal: { credit: '두 문제를 맞히면 사은품이 나와요!', salt: 0x77c3, sound: 'cereal' },
+  boombox: { credit: '두 문제를 맞히면 노래가 흘러나와요!', salt: 0x4d0b, sound: 'cdClick', win: 'cdSong' },
+  tapes: { credit: '드르륵— 되감았더니 문제가 나왔어요!', salt: 0x6e21, sound: 'rewind' },
+};
+const gadgets = Y2K.map(o => {
+  const q = Y2K_QUIZ[o.id], g = Y2K_MODELS[o.id](), tag = label(o.name, '#ffda79');
+  g.position.set(o.x, o.y + .014, o.z); g.rotation.y = o.yaw; tag.position.set(o.tagAt?.[0] ?? 0, o.tag, o.tagAt?.[1] ?? 0); tag.material.depthTest = true; g.add(tag); scene.add(g);
+  return { ...o, ...q, kind: 'gadget', g, tag, study: makeExhibitStudy(cfg.pack, cfg.diff, seed ^ q.salt, game.objects.flatMap(o => [o.question, o.review?.question]).filter(Boolean)) };
+});
+function openGadget(t) {
+  openUI(); sfx[t.sound]();
+  ui.askCurriculumExhibit({ title: t.name, credit: t.credit, study: t.study, onClose: closeUI, onPass() {
+    const r = reward(game); updateStatus(); t.g.userData.play(); if (t.win) sfx[t.win](); else sfx.pick();
+    return { reward: r === 'heart' ? `하트 1개를 받았어요. (${game.hearts}/${MAX_HEARTS})` : r === 'shield' ? '쉴드를 얻었어요! 한 번 닿아도 막아 줘요.' : '하트와 쉴드가 이미 가득 차 있어요.' };
+  } });
 }
 function refreshSoldierButton() {
   if (!soldierButton) return;
@@ -504,6 +524,7 @@ function lookTarget() {
   };
   for (const o of game.objects) { if (o.kind === 'furniture' ? o.picked : o.solved) continue; consider(o, o.x, o.y, o.z, 0.55); }
   if (soldierVisual && soldiers.at) consider({ kind: 'toySoldiers' }, soldiers.at.x, soldiers.at.y, soldiers.at.z, SOLDIERS.pick);
+  for (const t of gadgets) if (!t.study.passed) consider(t, t.front[0], t.y, t.front[1], .6);
   for (const n of npcs) consider(n, n.at[0], n.at[1], n.at[2], 0.6);
   consider({ kind: 'pet' }, PET_DOOR.front[0], PET_DOOR.y, PET_DOOR.front[1], 0.5);
   if (!best && dog.canPet(body)) {
@@ -548,6 +569,7 @@ function interact() {
     if (message) warn(message);
     return;
   }
+  if (t.kind === 'gadget') return openGadget(t);
   if (t.kind === 'toySoldiers') return interactSoldiers();
   if (t.kind === 'pet') return petDoor();
   if (t.role) return talkToHouseNpc(t);
@@ -784,6 +806,10 @@ function frame(now) {
     soldierVisual.visible = !!at && Math.abs(at.y - body.y) < 1.2;
     soldierTag.visible = !!at && Math.hypot(at.x - body.x, at.z - body.z) < 1.6;
   }
+  for (const o of gadgets) {
+    o.g.visible = Math.abs(o.y - body.y) < 1.2; if (!o.g.visible) continue;
+    o.g.userData.tick(pausedAt ? 0 : dt); o.tag.visible = !o.study.passed && Math.hypot(o.front[0] - body.x, o.front[1] - body.z) < 1.8;
+  }
   refreshSoldierButton();
   for (const o of game.objects) {
     const mk = markers[o.id], done = o.kind === 'furniture' ? o.picked : o.solved;
@@ -806,6 +832,7 @@ function frame(now) {
   heart.visible = t?.kind === 'sawol' || dog.petT > 0;
   if (heart.visible) heart.position.y = (dog.petT > 0 ? .5 : .65) + .016*Math.sin(now*.005);
   if (t?.kind === 'toySoldiers') label = soldiers.owned ? '병정 줍기' : '병정 조사';
+  else if (t?.kind === 'gadget') label = '살펴보기';
   else if (t?.kind === 'sawol') label = '쓰다듬기';
   else if (t?.role) label = '말 걸기'; else if (t?.kind === 'pet') label = '펫도어'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = '재료 줍기';
   actBtn.textContent = label;
@@ -834,7 +861,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 const NORENDER = params.has('debug') && params.has('norender');
-if (params.has('debug')) window.__h = { dog, scene, renderer, game, body, Wd, chasers, npcs, arr, soldiers, soldierStudy, soldierVisual, useToySoldiers, investigate, petDoor, rideStart, useContext, interact, tilt, get ride() { return ride; }, camera, lean, keys, setLook, session };
+if (params.has('debug')) window.__h = { gadgets, dog, scene, renderer, game, body, Wd, chasers, npcs, arr, soldiers, soldierStudy, soldierVisual, useToySoldiers, investigate, petDoor, rideStart, useContext, interact, tilt, get ride() { return ride; }, camera, lean, keys, setLook, session };
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 resize();

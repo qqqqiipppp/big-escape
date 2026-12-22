@@ -187,6 +187,10 @@ export function addEmitter(e) {
     src.connect(lp).connect(out).connect(pan).connect(buses.amb);
     if (e.kind === 'fridge') { osc2('sawtooth', 60, 0.02, src); loopNoise('lowpass', 180, 1, src); }
     else if (e.kind === 'washer') { const v = ctx.createGain(); v.gain.value = 0.05; loopNoise('lowpass', 90, 3, v); v.connect(src); const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 1.6; lg.gain.value = 0.04; l.connect(lg).connect(v.gain); l.start(); }
+    else if (e.kind === 'spray') { // 소독차: 낮은 엔진 + 부아앙 연막기
+      osc2('sawtooth', 52, 0.05, src); osc2('square', 104, 0.012, src); const v = ctx.createGain(); v.gain.value = 0.16; loopNoise('bandpass', 420, 1.2, v); v.connect(src);
+      const l = ctx.createOscillator(), lg = ctx.createGain(); l.type = 'square'; l.frequency.value = 23; lg.gain.value = 0.09; l.connect(lg).connect(v.gain); l.start();
+    }
     else if (e.kind === 'fan') { const v = ctx.createGain(); v.gain.value = 0.03; loopNoise('bandpass', 900, 0.8, v); v.connect(src); }
     else if (e.kind === 'scuttle') { // 바퀴벌레 사각사각: 높은 잡음을 불규칙하게 잘게 끊음 (움직일 때만 vol>0)
       const v = ctx.createGain(); v.gain.value = 0.03; loopNoise('bandpass', 5200, 1.5, v); v.connect(src);
@@ -312,6 +316,23 @@ export const sfx = {
   tiffin: () => { tone(1250, 0.55, { type: 'triangle', vol: 0.07, to: 1190 }); tone(1870, 0.4, { type: 'triangle', vol: 0.035 }); noise(0.07, 4200, 0.12); tone(1240, 0.3, { type: 'triangle', vol: 0.035, at: 0.2 }); }, // 철가방 쨍그랑
   wispLaugh: limited('wispLaugh', 2, () => [0, 0.15, 0.3, 0.45].forEach((a, i) => tone(900 - i * 55, 0.13, { vol: 0.045, at: a, to: 1010 - i * 55 }))), // 히히히
   wispChime: limited('wispChime', 1.5, () => { tone(1568, 0.7, { vol: 0.03 }); tone(2093, 0.6, { vol: 0.02, at: 0.12 }); }), // 신비로운 반짝임
+  // 2층집 2000년대 물건: 전화선 접속음 · 시리얼 · CD 노래 · 되감기
+  modem: () => { [697, 1209, 852, 1336, 770, 1477].forEach((f, i) => tone(f, 0.09, { vol: 0.05, at: (i >> 1) * 0.13 })); tone(2100, 0.5, { vol: 0.05, at: 0.5 }); for (let i = 0; i < 9; i++) tone(1200 + (i % 2) * 1000, 0.05, { type: 'square', vol: 0.022, at: 1.05 + i * 0.055 }); noise(0.7, 1900, 0.09, 1.55); noise(0.6, 2900, 0.06, 1.8); },
+  cereal: () => { for (let i = 0; i < 9; i++) noise(0.045, 2600 + Math.random() * 2600, 0.16, i * 0.06); },
+  rewind: () => { noise(0.08, 700, 0.3); tone(420, 1.3, { type: 'sawtooth', vol: 0.028, to: 1500, at: 0.12 }); noise(1.3, 3300, 0.05, 0.12); noise(0.09, 600, 0.35, 1.45); },
+  cdClick: () => { noise(0.05, 1800, 0.25); tone(900, 0.35, { type: 'triangle', vol: 0.03, to: 1700, at: 0.08 }); },
+  cdSong: () => { // 직접 만든 짧은 곡 (C장조, 126)
+    const b = 60 / 126;
+    [['C4', 0], ['A3', 4], ['F3', 8], ['G3', 12]].forEach(([n, at]) => { const f = hz(midi(n)); for (let i = 0; i < 4; i++) { tone(f / 2, b * 0.8, { type: 'triangle', vol: 0.13, at: (at + i) * b }); for (const k of [1, n === 'A3' ? 1.189 : 1.26, 1.498]) tone(f * k, b * 0.3, { type: 'square', vol: 0.014, at: (at + i + 0.5) * b }); noise(0.05, i % 2 ? 1900 : 140, i % 2 ? 0.16 : 0.4, (at + i) * b); noise(0.03, 7000, 0.06, (at + i + 0.5) * b); } });
+    [['E5', 0, 1], ['G5', 1, .5], ['A5', 1.5, 1], ['G5', 2.5, 1.5], ['E5', 4, 1], ['C5', 5, .5], ['D5', 5.5, 1], ['E5', 6.5, 1.5], ['F5', 8, 1], ['A5', 9, .5], ['C6', 9.5, 1], ['A5', 10.5, 1.5], ['G5', 12, 1], ['B5', 13, .5], ['D6', 13.5, .5], ['C6', 14, 2]].forEach(([n, at, d]) => tone(hz(midi(n)), d * b * 1.1, { type: 'triangle', vol: 0.12, at: at * b }));
+  },
+  // 달고나 · 소독차 · 공중전화 · 주판
+  scratch: limited('scratch', 0.09, () => noise(0.06, 3600 + Math.random() * 1400, 0.045)),
+  crack: () => { noise(0.05, 2600, 0.5); noise(0.09, 1300, 0.35, 0.05); noise(0.05, 3400, 0.3, 0.13); tone(210, 0.12, { type: 'square', vol: 0.08, to: 90 }); },
+  dalgonaWin: () => { noise(0.05, 2400, 0.3); [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.28, { type: 'triangle', vol: 0.11, at: 0.12 + i * 0.09 })); },
+  honk: () => { for (const at of [0, 0.24]) for (const f of [392, 494]) tone(f, 0.17, { type: 'square', vol: 0.05, at }); },
+  phone: () => { tone(2300, 0.07, { type: 'triangle', vol: 0.09 }); tone(1700, 0.12, { type: 'triangle', vol: 0.09, at: 0.09 }); noise(0.06, 900, 0.2, 0.24); for (const f of [350, 440]) tone(f, 1.0, { vol: 0.045, at: 0.4 }); }, // 동전 → 뚜—
+  abacus: () => { for (let i = 0; i < 7; i++) { noise(0.03, 2600 + (i % 3) * 500, 0.24, i * 0.075); tone(1400 + (i % 3) * 180, 0.03, { type: 'triangle', vol: 0.05, at: i * 0.075 }); } },
   bark: () => {
     for (const at of [0,.22]) {
       tone(310,.11,{type:'triangle',to:570,at,vol:.17});

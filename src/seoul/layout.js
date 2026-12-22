@@ -28,6 +28,8 @@ export const doorPoint = b => ({ x: X + b.gate[0], z: Z + b.gate[1] });
 export const doorOutside = b => ({ x:X+b.entry[0], z:Z+b.entry[1], yaw:b.angle+Math.PI });
 export const CLUE_ORDER = ['school', 'stationery', 'photo', 'hospital', 'store', 'arcade', 'bath', 'chinese'];
 export const RICE = { x:4.6, z:2.61 }; // 구포 상회 쌀포대 (store.blocks 마지막 칸)
+export const DALGONA = { x:31.4, z:12.55 }, PHONE = { x:35, z:45.4 }; // 골목 달고나 좌판(북쪽을 봄) · 큰길 공중전화 부스(북쪽을 봄)
+export const ABACUS = { x:11.8, z:3.24 }; // 교무실 책상 위 주판
 export const TRAIN_DOOR = { x:14.1, z:5 };
 export const interiorSpawn = id => ({ x:INTERIORS[id].door, z:INTERIORS[id].d-.646, yaw:0 });
 export const NPCS = [ // (12-14) 사진사 없음 · 할머니는 자전거 안내 · 중국집 배달원은 철가방 · 필수는 매표원뿐
@@ -58,6 +60,7 @@ export function outdoorBoxes() {
   for (const sign of [-1,1]) {
     out.push(...bounds([[sign*2.4,-16.49,.19,4.56],[sign*25.56,-25,2,14.74],[sign*25.8,9,2,2.39]],X,Z));
   }
+  out.push({x0:DALGONA.x-.68, x1:DALGONA.x+.68, z0:DALGONA.z-.32, z1:DALGONA.z+.5, kind:'furn'}, {x0:PHONE.x-.55, x1:PHONE.x+.55, z0:PHONE.z-.5, z1:PHONE.z+.55, kind:'furn'});
   return out;
 }
 export function interiorBoxes(id) {

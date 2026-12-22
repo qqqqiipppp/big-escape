@@ -139,6 +139,14 @@ export const BUNDLES = [
   { room: 'boiler', kind: 'key', tool: 'tool', subs: 2, from: ['toolshelf', 'bench', 'paint'], spots: [[3.0, 2.6], [4.8, 3.4]] },
 ];
 
+// 2000년대 초반 물건 (선택 교과 퀴즈): 모형 자리 x·z·방향, front = 서서 살펴보는 바닥 지점, blocks = 부딪히는 상자 [x0, x1, 높이0, 높이1, z0, z1]
+export const Y2K = [
+  { id: 'computer', name: '가족 컴퓨터', room: 'family', x: .78, z: 4.62, y: G, yaw: Math.PI, front: [.4, 4.22], tag: .5, tagAt: [.38, .34], blocks: [[.12, 1.44, .59, .62, 4.36, 4.89], [.12, .17, 0, .59, 4.38, 4.89], [1.39, 1.44, 0, .59, 4.38, 4.89], [.3, .5, 0, .45, 4.3, 4.74]] },
+  { id: 'cereal', name: '시리얼 상자', room: 'kitchen', x: 11.72, z: 2.35, y: G, yaw: -Math.PI / 2, front: [11.66, 2.35], tag: .47, blocks: [[11.67, 11.77, 0, .37, 2.22, 2.48]] },
+  { id: 'boombox', name: 'CD 플레이어', room: 'parents', x: 11.4, z: 4.4, y: U, yaw: -2.2, front: [11.33, 4.35], tag: .4, blocks: [[11.2, 11.6, 0, .21, 4.2, 4.6]] },
+  { id: 'tapes', name: '비디오테이프', room: 'hallB', x: 4.6, z: 8.55, y: B, yaw: Math.PI, front: [4.62, 8.45], tag: .38, blocks: [[4.1, 5.15, 0, .13, 8.4, 8.85]] },
+];
+
 // 지름길 (모두 선택 사항: 필수 기물은 계단으로 갈 수 있음). path는 [x, y, z] 꺾은선
 // tilt: 태블릿 기울기(또는 터치·방향키)로 속도 조절 · oneWay: 거꾸로 못 감
 export const RIDES = [
@@ -217,6 +225,7 @@ export function buildBoxes() {
   bx.push(box(2.5, 3.5, G, G + 2.1, -0.05, 0.0, 'deco', { color: 0x7a5a3e, door: true, name: '현관문' }));
   // 가구
   for (const f of FURNITURE) bx.push(...f.boxes);
+  for (const o of Y2K) for (const [x0, x1, a, b, z0, z1] of o.blocks) bx.push(box(x0, x1, o.y + a, o.y + b, z0, z1, 'furn', { name: o.name }));
   for (const id of Object.keys(bounds)) {
     const y = bounds[id][4];
     roomBlocks(id).forEach(([x,z,a,d],i) => {

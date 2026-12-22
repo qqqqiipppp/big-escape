@@ -15,7 +15,8 @@ export function makeTeacherDiary(grade, seed) {
   return { title: `${grade}학년 ${1 + Math.floor(random() * 4)}반 교단일지`, lines: diaryLines };
 }
 
-export function makeExhibitStudy(pack, diff, seed, assigned = []) {
+// need: 맞혀야 하는 문제 수 (Infinity = 끝없이 나옴, 다 맞히면 처음부터 다시)
+export function makeExhibitStudy(pack, diff, seed, assigned = [], need = 2) {
   const random = makeRng((seed ^ 0x5a804de3) >>> 0);
   const ratio = (DIFF[diff] || DIFF.mid).ratio;
   const all = uniqueQuestions(pack);
@@ -33,7 +34,8 @@ export function makeExhibitStudy(pack, diff, seed, assigned = []) {
 
   // 본편에 이미 배정된 문항은 여유가 있을 때 뒤로 미룬다.
   function refill() {
-    const available = all.filter(q => !solved.has(sameKey(q)));
+    let available = all.filter(q => !solved.has(sameKey(q)));
+    if (!available.length && need === Infinity) { solved.clear(); used.clear(); available = all; }
     const fresh = available.filter(q => !used.has(sameKey(q)));
     const reserve = fresh.filter(q => !assignedKeys.has(sameKey(q)));
     const alternatives = available.filter(q => sameKey(q) !== last);
@@ -43,7 +45,7 @@ export function makeExhibitStudy(pack, diff, seed, assigned = []) {
 
   return {
     get correct() { return solved.size; },
-    get passed() { return solved.size >= 2; },
+    get passed() { return solved.size >= need; },
     get question() {
       if (this.passed) return null;
       if (!queue.length) refill();
