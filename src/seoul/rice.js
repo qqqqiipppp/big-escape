@@ -31,11 +31,11 @@ const sackTex = () => paint('rice-sack', (c, r, S) => {
     c.fillStyle = '#c4402e'; c.fillRect(x + 70, 0, 6, S); c.fillRect(x + 436, 0, 6, S);
   }
   const text = (t, y, px, fill, w) => { c.font = `900 ${px}px sans-serif`; c.fillStyle = fill; c.fillText(t, 256, y, w); };
-  c.fillStyle = '#2f7048'; c.fillRect(96, 208, 320, 82); text('구포 상회', 251, 58, '#fff6d8', 290);
+  c.fillStyle = '#2f7048'; c.fillRect(96, 208, 320, 82); text('이천특미', 251, 66, '#fff6d8', 300);
   c.fillStyle = '#c4402e'; c.beginPath(); c.arc(256, 475, 145, 0, 7); c.fill();
   c.strokeStyle = '#eee6cf'; c.lineWidth = 7; c.beginPath(); c.arc(256, 475, 129, 0, 7); c.stroke();
   text('쌀', 482, 190, '#fff6d8', 220);
-  text('일반미', 690, 84, '#243f63', 250); text('20kg', 780, 66, '#243f63', 200);
+  text('20kg', 715, 96, '#243f63', 260);
   ear(c, 262, 868, 1.1); ear(c, 250, 868, -1.1);
 }, { size: 1024, grain: 12 });
 const plainTex = () => paint('rice-weave', (c, r, S) => weave(c, S), { grain: 12 });
