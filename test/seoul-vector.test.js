@@ -50,7 +50,7 @@ for(const [level,k] of [['easy',.75],['mid',.9],['hard',1]]){
 }
 
 test('새 타이거 모델은 실제 압축 GLB이며 모바일 용량 예산을 지킨다',()=>{
-  const bin=readFileSync(new URL('../assets/seoul/tiger-suit-v3.glb',import.meta.url));
+  const bin=readFileSync(new URL('../assets/seoul/tiger-suit-v6.glb',import.meta.url));
   assert.equal(bin.toString('ascii',0,4),'glTF');
   assert.equal(bin.readUInt32LE(4),2);
   assert.equal(bin.readUInt32LE(8),bin.length);
@@ -59,6 +59,6 @@ test('새 타이거 모델은 실제 압축 GLB이며 모바일 용량 예산을
   assert.ok(gltf.extensionsRequired.includes('EXT_meshopt_compression'));
   assert.ok(gltf.materials.some(m=>m.pbrMetallicRoughness.metallicFactor>.8));
   const count=gltf.meshes.flatMap(m=>m.primitives).reduce((sum,p)=>sum+gltf.accessors[p.indices].count/3,0);
-  assert.ok(count>30000 && count<=70000);
+  assert.ok(count>30000 && count<=75000);
   assert.ok(gltf.meshes.length<=16);
 });

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
-// A very small, local reflection environment. Only the Tiger uses it, so the rest
+// A very small, local reflection environment. Only the figure set uses it, so the rest
 // of the street/interior retains the existing lighting and the cost is paid once.
 function tigerReflection(renderer) {
   const w=128,h=64, pixels=new Uint8Array(w*h*4);
@@ -54,7 +54,7 @@ export async function loadVectorModels(renderer,loadModel){
   // Load lazily when entering the stationery shop, retain the old lightweight
   // shapes only if the network/model decoder fails; quiz/recovery still work.
   let scene=null,reflection=null;
-  try { scene=(await loadModel('seoul/tiger-suit-v3')).scene; }
+  try { scene=(await loadModel('seoul/tiger-suit-v6')).scene; }
   catch(e){ console.warn('Tiger GLB unavailable; using fallback model',e); }
   if(scene) try { reflection=tigerReflection(renderer); }
   catch(e){ console.warn('Tiger reflection unavailable',e); }
@@ -66,7 +66,7 @@ export function vectorModels(sculpt=null,reflection=null){
   const mat=(color,metalness=.12,roughness=.36)=>new T.MeshStandardMaterial({color,metalness,roughness,side:T.DoubleSide});
   const red=mat(0xc71e21,.28,.25), silk=mat(0xa81019,0,.68), steel=mat(0xdce2eb,.54,.29),
     dark=mat(0x191a24,.3), glass=mat(0x080b14,.43,.12), fur=mat(0xfff6de,0,.88),
-    gold=mat(0xffaf05,.22), blue=mat(0x17339d,.4,.15), navy=mat(0x123675), white=mat(0xf9f6e8);
+    blue=mat(0x17339d,.4,.15), navy=mat(0x123675), white=mat(0xf9f6e8);
   let group;
   function mesh(g,m,x=0,y=0,z=0){
     const o=new T.Mesh(g,m); o.position.set(x,y,z); group.add(o); return o;
@@ -171,24 +171,54 @@ export function vectorModels(sculpt=null,reflection=null){
     for(let i=-2;i<=2;i++)rod(steel,[i*.028,1.632,.147],[i*.026,1.6,.146],.005,.002);
     return bake();
   }
+  // Pow: enamel globe, segmented cheeks, blue optics and ribbed flexible arms.
   group=new T.Group();
-  ball(gold,0,0,0,.146);
-  for(const s of [-1,1]){
-    ball(white,s*.065,.006,.064,.085,.103,.071);
-    ball(steel,s*.058,.018,.123,.05,.052,.024);
-    ball(blue,s*.058,.018,.135,.042,.044,.027);
-    ball(white,s*.049,.034,.16,.006);
-    rod(steel,[s*.05,-.11,0],[s*.05,-.159,0],.018);
-    ball(gold,s*.05,-.16,.016,.043,.014,.05);
-    for(let i=0;i<9;i++){
-      const t=i/8;
-      ball(steel,s*(.14+.099*Math.sin(t*1.56)),.008+.113*t*t,0,.021);
-    }
-    mesh(new T.TorusGeometry(.035,.013,8,18,4.85),gold,s*.234,.147,0).rotation.z=.72;
+  const yellow=mat(0xffc018,.26,.29),pearl=mat(0xfffbed,.13,.36);
+  const joint=mat(0x505666,.55,.32),lens=mat(0x142384,.27,.16);
+  if(reflection) for(const m of [yellow,joint,lens,pearl]){
+    m.envMap=reflection;m.envMapIntensity=.85;
   }
-  for(let i=0;i<3;i++)block(dark,0,.014-i*.008,.146,.022,.004,.003);
-  mesh(new T.OctahedronGeometry(.037),red,0,-.052,.141).scale.set(.72,.99,.62);
-  ball(steel,0,.128,.067,.028,.018,.023);
+  function arc(m,pts,r){
+    mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(vec)),12,r,6,false),m);
+  }
+  ball(yellow,0,0,0,.146,.148,.144);
+  const low=mat(0xb76b10,.27,.42);
+  for(const s of [-1,1]){
+    const cheek=ball(pearl,s*.071,.003,.066,.081,.102,.078);
+    cheek.rotation.y=s*.42;
+    for(let j=0;j<2;j++){
+      const y=-.039-.021*j;
+      arc(joint,[[s*.048,y,.141-j*.008],[s*.085,y-.004,.137-j*.009],[s*.123,y+.007,.117-j*.006],[s*.14,y+.021,.086]],.00125);
+    }
+    const x=s*.06;
+    ball(joint,x,.018,.129,.054,.056,.022);
+    ball(steel,x,.018,.137,.051,.053,.022);
+    mesh(new T.TorusGeometry(.043,.004,7,32),pearl,x,.018,.15);
+    ball(lens,x,.018,.15,.041,.042,.023);
+    ball(blue,x,.012,.158,.035,.031,.015);
+    ball(white,x-.012,.033,.171,.007,.005,.002);
+    ball(white,x-.002,.039,.17,.0028);
+    arc(low,[[s*.013,.139,.046],[s*.041,.12,.076],[s*.052,.099,.094],[s*.112,.09,.031]],.0016);
+    rod(joint,[s*.052,-.116,0],[s*.052,-.162,0],.019);
+    for(let i=0;i<3;i++)rod(steel,[s*.052,-.13-i*.009,0],[s*.052,-.136-i*.009,0],.021);
+    ball(low,s*.053,-.171,.016,.047,.009,.055);
+    ball(yellow,s*.053,-.164,.016,.048,.015,.056);
+    rod(joint,[s*.126,.006,0],[s*.156,.006,0],.038,.031);
+    const bend=t=>[s*(.149+.092*Math.sin(t*1.77)),.006+.108*(1-Math.cos(t*1.77)),.015*t];
+    const points=Array.from({length:12},(_,i)=>bend(i/11));
+    arc(joint,points,.019);
+    for(let j=0;j<11;j++)rod(steel,bend(j/11),bend((j+.79)/11),.022,.021);
+    const [cx,cy,cz]=bend(1);
+    rod(yellow,[cx,cy-.009,cz],[cx-s*.005,cy+.014,cz],.024,.021);
+    const ring=new T.TorusGeometry(.033,.0125,9,28,4.92);
+    mesh(ring,yellow,cx-s*.009,cy+.04,cz).rotation.z=2.25-s*.36;
+  }
+  for(let i=0;i<3;i++)block(dark,0,.022-i*.009,.145,.019,.004,.003);
+  mesh(new T.OctahedronGeometry(.039),red,0,-.052,.143).scale.set(.73,1.06,.74);
+  arc(silk,[[-.023,-.053,.147],[0,-.057,.172],[.023,-.053,.147]],.0019);
+  mesh(new T.OctahedronGeometry(.032),steel,0,.115,.092).scale.set(.84,1,.48);
+  ball(joint,0,.118,.103,.012,.013,.005);
+  ball(blue,0,.119,.107,.008,.009,.004);
   const robot=bake(), hero=sculpt?sculptedTiger(sculpt,reflection):tiger(false);
   robot.name='vector-pow';
   // Same sculpt inside the packaging and after recall; no new animation or state.
@@ -207,9 +237,9 @@ export function vectorModels(sculpt=null,reflection=null){
   block(windowMat,0,.15,.05,.202,.23,.002);
   const inside=toy.clone();inside.name='vector-pack-contents';
   // The forward-reaching pose stays inside the transparent display window.
-  inside.position.set(-.036,.032,sculpt?-.005:0);pack.add(inside);
+  inside.position.set(-.036,.032,sculpt?-.008:0);pack.add(inside);
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=72;
-  const ctx=canvas.getContext('2d');ctx.fillStyle='#ffdb64';ctx.font='900 56px sans-serif';ctx.textAlign='center';ctx.fillText('벡터맨 타이거',256,56);
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#ffdb64';ctx.font='900 56px sans-serif';ctx.textAlign='center';ctx.fillText('타이거와 포우',256,56);
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
   mesh(new T.PlaneGeometry(.204,.029),new T.MeshBasicMaterial({map,transparent:true}),0,.285,.05);
   const live=new T.Group();live.name='vector-live';live.add(hero,robot);robot.position.set(.935,1.39,.12);

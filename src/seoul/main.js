@@ -1,5 +1,5 @@
 import { BOX, vectorSet } from './vector.js';
-import { loadVectorModels } from './vector-model.js?v=tiger-v3';
+import { loadVectorModels } from './vector-model.js?v=tiger-v6-pow';
 import { landscape } from './landscape.js';
 import { summerStreet,summerRoom,syncClocks,updateClocks } from './summer88.js';
 import { alley } from './alley88.js';
