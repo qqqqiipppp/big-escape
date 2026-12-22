@@ -1,4 +1,6 @@
 import { BOX, vectorSet, faceChaser } from './vector.js';
+import { makeRice } from './rice.js';
+import { makeExhibitStudy } from '../attic-safe-study.js';
 import { loadVectorModels } from './vector-model.js?v=tiger-v6-pow';
 import { landscape } from './landscape.js';
 import { summerStreet,summerRoom,syncClocks,updateClocks } from './summer88.js';
@@ -17,12 +19,12 @@ import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { getConfig } from '../session-config.js';
 import { makeRng } from '../maze.js';
-import { TOWN, ROADS, BUILDINGS, byId, INTERIORS, NPCS, START, sameSpace, TRAIN_DOOR, CLUE_ORDER, CHASER_DEF, heightAt, outdoorBoxes, interiorBoxes, arrange, doorPoint, doorOutside, interiorSpawn } from './layout.js';
+import { TOWN, ROADS, BUILDINGS, byId, INTERIORS, NPCS, START, sameSpace, TRAIN_DOOR, RICE, CLUE_ORDER, CHASER_DEF, heightAt, outdoorBoxes, interiorBoxes, arrange, doorPoint, doorOutside, interiorSpawn } from './layout.js';
 import { WALK, BIKE, stepWalk, stepBike, hourAt, lightAt, clockText, buildGrid, mountSpot } from './move.js';
 import { makeTown, beginTransit, enter, exit, cancelTransit, status, mapName, mainOf, pieces, onReward, talk, nextTrivia, answerTrivia, tryMount, dismount, makeChaser, onPlayerMoved, stepChaser, sendBack, backOff, isSafe, npcsIn, FOLLOW } from './town.js';
 import { ticketPieceTex, TICKET } from './dress.js';
 
-import { setupGameFrom, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, sealed, furnitureOf, pick } from '../game.js';
+import { setupGameFrom, reward, answer, tryExit, clues, progress, hurt, MAX_HEARTS, needsAction, sealed, furnitureOf, pick } from '../game.js';
 import { setupTouch } from '../touch.js';
 import * as sound from '../sound.js';
 import { sfx } from '../sound.js';
@@ -59,6 +61,19 @@ const game = setupGameFrom(arr.spec.map(b => ({ ...b, subs: b.subs.map(s => ({ .
 const town = makeTown();
 const vector = vectorSet(cfg, game);
 let figures, vectorButton;
+const riceStudy = makeExhibitStudy(cfg.pack, cfg.diff, cfg.seed ^ 0x51ce8, game.objects.flatMap(o => [o.question, o.review?.question]).filter(Boolean));
+let riceTag;
+function openRice() {
+  openUI();
+  ui.askCurriculumExhibit({
+    title: '구포 상회 쌀포대', credit: '두 문제를 맞히면 할머니가 선물을 줘요.',
+    study: riceStudy, onClose: closeUI, onPass() {
+      const r = reward(game);
+      riceTag.visible = false; sfx.pick(); updateStatus();
+      return { reward: r === 'heart' ? `하트 1개를 받았어요. (${game.hearts}/${MAX_HEARTS})` : r === 'shield' ? '쉴드를 얻었어요! 망태할배에게 한 번 닿아도 막아 줘요.' : '하트와 쉴드가 이미 가득 차 있어요.' };
+    },
+  });
+}
 async function installDisplay(g) {
   figures = await loadVectorModels(renderer,loadModel);
   const { pack, live, toy } = figures;
@@ -225,6 +240,11 @@ async function buildInterior(id) {
   room.position.set(I.w / 2,0,I.d / 2);
   g.add(room);
   if(id==='stationery') await installDisplay(g);
+  if (id === 'store') {
+    const rice = makeRice(); rice.position.set(RICE.x, 0, RICE.z);
+    riceTag = label('쌀포대', '#ffda79'); riceTag.position.y = .8; riceTag.scale.set(.56, .14, 1); riceTag.material.depthTest = true;
+    rice.add(riceTag); g.add(rice);
+  }
   const prop = room.getObjectByName(I.action);
   const start = prop.position.clone();
   const trainDoor = room.getObjectByName('TrainDoor');
@@ -621,6 +641,7 @@ function lookTarget() {
   if (town.tiffin.at?.place === town.place) consider({ kind: 'tiffin' }, town.tiffin.at.x, town.tiffin.at.z, TIFFIN.pick);
   if(town.place==='stationery' && !vector.owned)
     consider({kind:'vectorBox'},BOX.x,BOX.z,1.65);
+  if (town.place === 'store' && !riceStudy.passed) consider({ kind: 'rice' }, RICE.x, RICE.z, 1.65);
   if (I.train && P.x > I.split) consider({ kind: 'train' }, TRAIN_DOOR.x, TRAIN_DOOR.z, 1.6);
   return best;
 }
@@ -652,6 +673,7 @@ function interact() {
   if (!canAct()) return;
   const t = lookTarget(); if (!t) return;
   if(t.kind==='vectorBox') return openVector();
+  if (t.kind === 'rice') return openRice();
   if(t.kind==='vectorPick'){
     if(vector.pick(town.place,P)){
       refreshVector(0); updateStatus(); sfx.pick();
@@ -891,6 +913,7 @@ function frame(now) {
   updateMarkers(now);
   let label = '조사하기';
   if(t?.kind==='vectorBox') label='벡터맨 상자 살펴보기';
+  else if (t?.kind === 'rice') label = '쌀포대';
   else if(t?.kind==='vectorPick') label='피규어 줍기';
   else if (t?.kind === 'dismount') label = '입구 · 자전거 내리기';
   else if (neighborsOutside.includes(t) || t === FRIEND_NPC) label = t.label+' · 말 걸기';

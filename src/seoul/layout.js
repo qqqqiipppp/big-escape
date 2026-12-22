@@ -27,6 +27,7 @@ export const byId = id => BUILDINGS.find(b => b.id === id);
 export const doorPoint = b => ({ x: X + b.gate[0], z: Z + b.gate[1] });
 export const doorOutside = b => ({ x:X+b.entry[0], z:Z+b.entry[1], yaw:b.angle+Math.PI });
 export const CLUE_ORDER = ['school', 'stationery', 'photo', 'hospital', 'store', 'arcade', 'bath', 'chinese'];
+export const RICE = { x:4.6, z:2.61 }; // 구포 상회 쌀포대 (store.blocks 마지막 칸)
 export const TRAIN_DOOR = { x:14.1, z:5 };
 export const interiorSpawn = id => ({ x:INTERIORS[id].door, z:INTERIORS[id].d-.646, yaw:0 });
 export const NPCS = [ // (12-14) 사진사 없음 · 할머니는 자전거 안내 · 중국집 배달원은 철가방 · 필수는 매표원뿐
