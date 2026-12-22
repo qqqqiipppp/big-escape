@@ -12,6 +12,7 @@ import { summerStreet,summerRoom,syncClocks,updateClocks } from './summer88.js';
 import { alley } from './alley88.js';
 import {seoulStation,departureBoard,sambo,arcadeSign,gupo,marketSign} from './facades.js';
 import { bathSteam } from './bath-steam.js';
+import { homeMotto, bathFilm } from './room-fixes.js';
 import {clearDisplay,stationery,stationeryFront,market,marketFront,arcade} from './shops.js';
 import { neighborsOutside, dropPoint } from './street.js';
 import { enlargeCart, prize, asawon, schoolPosters } from './details.js';
@@ -278,6 +279,8 @@ async function buildInterior(id) {
   syncClocks(room);
   room.position.set(I.w / 2,0,I.d / 2);
   g.add(room);
+  if (id === 'home') homeMotto(room);
+  if (id === 'bath') bathFilm(room);
   const updateBath = id === 'bath' ? bathSteam(g, room) : null;
   if(id==='stationery') await installDisplay(g);
   if (id === 'school') { const abacus = spotTag(spot('abacus'), makeAbacus()); abacus.position.set(ABACUS.x, .77, ABACUS.z); abacus.rotation.y = 1.25; spot('abacus').tag.scale.set(.3, .075, 1); g.add(abacus); }
