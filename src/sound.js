@@ -362,6 +362,13 @@ export const sfx = {
   // 괴물 발소리: 가까울수록 크게(vol 0~1), pan -1(왼쪽)~1(오른쪽)
   step: (vol, pan) => tone(70, 0.16, { type: 'triangle', vol: 0.05 + 0.3 * vol, to: 45, pan }),
   footstep,
+  penguinStep(distance) {
+    if (!ctx || distance >= 4) return;
+    const v = (1-distance/4)**2;
+    tone(116,.15,{to:64,vol:.085*v});
+    noiseHit(ctx.currentTime,.09,'lowpass',520,.075*v,buses.sfx);
+    noiseHit(ctx.currentTime+.047,.045,'bandpass',730,.021*v,buses.sfx);
+  },
   hinge: () => { tone(320, 0.35, { type: 'sawtooth', vol: 0.03, to: 210 }); noise(0.2, 1200, 0.08, 0.25); }, // 펫도어 경첩 끼익 + 탁
   rope: () => noise(0.25, 1600, 0.06),                                    // 줄 마찰
   chain: () => { noise(0.03, 3500, 0.05); tone(2200, 0.02, { type: 'square', vol: 0.015 }); }, // 자전거 체인 딸깍

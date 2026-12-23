@@ -1,3 +1,4 @@
+import { packageSet } from './vector-package.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -221,27 +222,8 @@ export function vectorModels(sculpt=null,reflection=null){
   ball(blue,0,.119,.107,.008,.009,.004);
   const robot=bake(), hero=sculpt?sculptedTiger(sculpt,reflection):tiger(false);
   robot.name='vector-pow';
-  // Same sculpt inside the packaging and after recall; no new animation or state.
-  const toy=sculpt?new T.Group():tiger(true);
-  if(sculpt) toy.add(hero.clone(true));
-  toy.scale.setScalar(sculpt ? .115 : .12);
-  const mini=robot.clone();mini.scale.setScalar(1.23);mini.position.set(.743,.32,.006);toy.add(mini);
-  const pack=new T.Group();group=pack;
-  block(navy,0,.15,-.049,.217,.3,.018);
-  for(const s of [-1,1]){
-    block(red,s*.104,.15,0,.01,.3,.098);
-    block(navy,0,.15+s*.135,0,.215,.03,.098);
-    block(red,0,.15+s*.117,.048,.215,.006,.005);
-  }
-  const windowMat=mat(0xd3faff);windowMat.transparent=true;windowMat.opacity=.09;windowMat.depthWrite=false;
-  block(windowMat,0,.15,.05,.202,.23,.002);
-  const inside=toy.clone();inside.name='vector-pack-contents';
-  // The forward-reaching pose stays inside the transparent display window.
-  inside.position.set(-.036,.032,sculpt?-.008:0);pack.add(inside);
-  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=72;
-  const ctx=canvas.getContext('2d');ctx.fillStyle='#ffdb64';ctx.font='900 56px sans-serif';ctx.textAlign='center';ctx.fillText('타이거와 포우',256,56);
-  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
-  mesh(new T.PlaneGeometry(.204,.029),new T.MeshBasicMaterial({map,transparent:true}),0,.285,.05);
+  // Clone before adding shop/pickup labels so they stay independent.
+  const pack=packageSet(hero,robot), toy=pack.clone(true);
   const live=new T.Group();live.name='vector-live';live.add(hero,robot);robot.position.set(.935,1.39,.12);
   return {live,robot,pack,toy};
 }

@@ -1,3 +1,4 @@
+import { makePenguin } from './attic-penguin.js';
 import {walls,polish} from './interiors.js';
 import * as THREE from 'three';
 import { makePainting, makePlanter } from './gallery.js';
@@ -348,7 +349,8 @@ const monsterOk = walkable(lv);
 const [bogusSpawn, otterSpawn] = pickCorridorSpawns(lv, monsterOk);
 const bogus = makeBogus(lv, monsterOk, seed, bogusSpawn);
 const otter = makeCorridorOtter(lv, monsterOk, seed, otterSpawn);
-scene.add(bogus.group, otter.group);
+const penguin = makePenguin(lv, monsterOk, seed, [bogusSpawn, otterSpawn], d => sfx.penguinStep?.(d));
+scene.add(bogus.group, otter.group, penguin.group);
 const showBogusDialogue = makeBogusDialogue(document.getElementById('bogusDialogue'), bogus, monsterOk, lv.size);
 const NO_PATH = new Float32Array(lv.size * lv.size).fill(Infinity);
 let toPlayer = NO_PATH, lurkFlow = null, flowT = 0, invuln = 0, wasSheltered = false;
@@ -780,7 +782,7 @@ let exhibits;
 // 6-A: 복도 벽 아래 마모 띠 · 일부 빈 벽의 생활 흔적 (쪽지·거미줄·퀴즈·갑옷·NPC·괴물 출현 지점 둘레는 생략)
 {
   const cellPt = i => ({ x: (i % lv.size + 0.5) * CELL, z: (Math.floor(i / lv.size) + 0.5) * CELL });
-  const avoid = [...notes.map(o => o.front), ...cr.webs, ...cr.dusts, ...cr.quiz, ...(armor ? [armor] : []), cellPt(bogusSpawn), cellPt(otterSpawn), ...monsters.map(e => e.m), { x: (lv.start.x + 0.5) * CELL, z: (lv.start.y + 0.5) * CELL }];
+  const avoid = [...notes.map(o => o.front), ...cr.webs, ...cr.dusts, ...cr.quiz, ...(armor ? [armor] : []), cellPt(bogusSpawn), cellPt(otterSpawn), cellPt(penguin.cell), ...monsters.map(e => e.m), { x: (lv.start.x + 0.5) * CELL, z: (lv.start.y + 0.5) * CELL }];
   exhibits = await addAtticExhibits({ scene, lv, cell: CELL, cells: cr.cells, roomWall, avoid, seed, pietaModel: await pietaAsset });
   const assigned = game.objects.flatMap(o => [o.question, o.review?.question]).filter(Boolean);
   if (exhibits.mona) {
@@ -1230,6 +1232,7 @@ function frame(now) {
     guardHud(invuln);
     bogus.update(dt);
     otter.update(dt, camera);
+    if (active) penguin.update(dt, camera);
   }
   showBogusDialogue(now, camera, active);
   showArmorDialogue(active, dt);
@@ -1304,7 +1307,7 @@ function frame(now) {
   if (!NORENDER) renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-if (params.has('debug')) window.__dbg = { camera, game, investigate, models, monster, monsters: monsters.map(e => e.m), rigs: monsters.map(e => e.rig.g), pickups, lv, monsterOk, notes, cr, armor, exhibits, get baton() { return baton; }, get trap() { return trap; }, get horse() { return horse; } }; // 검증용
+if (params.has('debug')) window.__dbg = { penguin, camera, game, investigate, models, monster, monsters: monsters.map(e => e.m), rigs: monsters.map(e => e.rig.g), pickups, lv, monsterOk, notes, cr, armor, exhibits, get baton() { return baton; }, get trap() { return trap; }, get horse() { return horse; } }; // 검증용
 
 const NORENDER = params.has('debug') && params.has('norender'); // 자동 플레이 검증용: 그리기 생략
 function resize() {

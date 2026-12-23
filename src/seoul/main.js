@@ -9,7 +9,7 @@ import { createDalgonaUI } from './dalgona-ui.js';
 import { makeTruck, stepTruck, dragStep, pushOut } from './spray-truck.js';
 import { makeTruckModel, makeSmoke } from './spray-truck-model.js';
 import { makeExhibitStudy } from '../attic-safe-study.js';
-import { loadVectorModels } from './vector-model.js?v=tiger-v6-pow';
+import { loadVectorModels } from './vector-model.js?v=boxed-v1';
 import { landscape } from './landscape.js';
 import { summerStreet,summerRoom,syncClocks,updateClocks } from './summer88.js';
 import { alley } from './alley88.js';
@@ -141,8 +141,8 @@ async function installDisplay(g) {
   tag.position.y=.49;
   pack.add(tag);
   g.add(shelf,pack);
-  const pickup=label('피규어 줍기','#ffda79');
-  pickup.position.y=.35; pickup.material.depthTest=true;
+  const pickup=label('상자 줍기','#ffda79');
+  pickup.position.y=.43; pickup.material.depthTest=true;
   pickup.scale.set(.69,.17,1);
   toy.add(pickup);
   live.visible=toy.visible=false;
@@ -155,7 +155,7 @@ function vectorCaption(){
 }
 function refreshVector(dt){
   if(!figures) return;
-  if(vector.tick(dt)) warn('소환한 자리에 피규어가 남았어요. 가까이 가서 주워요.');
+  if(vector.tick(dt)) warn('소환한 자리에 벡터맨 상자가 남았어요. 가까이 가서 주워요.');
   const {pack,live,toy,robot}=figures;
   pack.visible=!vector.owned;
   const at=vector.at, show=at && town.place===at.place && !town.transit && !ending;
@@ -173,7 +173,7 @@ function refreshVector(dt){
 function useVector(){
   if(!canUse() || !vector.owned) return;
   if(vector.seconds) return warn('망태할배가 멈춰 있어요.');
-  if(vector.at) return warn(placeName(vector.at.place)+'에 놓인 피규어를 다시 주워요.');
+  if(vector.at) return warn(placeName(vector.at.place)+'에 놓인 벡터맨 상자를 다시 주워요.');
   if(town.bike.riding) return warn('자전거에서 내려 소환해요.');
   if(vector.cooldown) return warn(vectorCaption()+' 뒤에 다시 소환할 수 있어요.');
   if(!vector.summon(town,P,boxesHere(),...face(),chasers)) return warn('조금 더 넓은 곳에서 소환해요.');
@@ -186,7 +186,7 @@ function openVector(){
     title:'벡터맨 타이거와 포우',credit:'두 문제를 맞히면 문방구 피규어 세트를 얻어요.',
     study:vector.study,onClose:closeUI,onPass(){
       if(vector.unlock()){ sfx.pick(); updateStatus(); refreshVector(0); }
-      return {reward:'타이거와 포우를 소환하면 망태할배가 10초 동안 멈춰요. 남은 피규어를 주우면 소환 시점부터 30초 뒤 다시 쓸 수 있어요.'};
+      return {reward:'타이거와 포우를 소환하면 망태할배가 10초 동안 멈춰요. 소환한 자리에 남은 상자를 주우면 소환 시점부터 30초 뒤 다시 쓸 수 있어요.'};
     }
   });
 }
@@ -786,7 +786,7 @@ function interact() {
   if(t.kind==='vectorPick'){
     if(vector.pick(town.place,P)){
       refreshVector(0); updateStatus(); sfx.pick();
-      warn(vector.cooldown?'피규어를 주웠어요. '+vectorCaption()+' 뒤 소환 가능해요.':'피규어를 주웠어요. 다시 소환할 수 있어요.');
+      warn(vector.cooldown?'벡터맨 상자를 주웠어요. '+vectorCaption()+' 뒤 소환 가능해요.':'벡터맨 상자를 주웠어요. 다시 소환할 수 있어요.');
     }
     return;
   }
@@ -1033,7 +1033,7 @@ function frame(now) {
   let label = '조사하기';
   if(t?.kind==='vectorBox') label='벡터맨 상자 살펴보기';
   else if (t?.kind === 'spot' || t?.kind === 'dalgona') label = t.name;
-  else if(t?.kind==='vectorPick') label='피규어 줍기';
+  else if(t?.kind==='vectorPick') label='상자 줍기';
   else if (t?.kind === 'dismount') label = '입구 · 자전거 내리기';
   else if (neighborsOutside.includes(t) || t === FRIEND_NPC) label = t.label+' · 말 걸기';
   else if (t?.kind === 'eve') label = '쓰다듬기'; else if (t?.kind === 'tiffin') label = '철가방 줍기'; else if (t?.kind === 'door') label = `들어가기`; else if (t?.kind === 'exit') label = '나가기'; else if (t?.kind === 'train') label = '기차 타기'; else if (t?.role) label = '말 걸기'; else if (t?.kind === 'furniture' && t.solved && !t.picked) label = t.item+' 줍기';
