@@ -298,6 +298,12 @@ function meowAt(at, f0, f1, len, vol) { // 야옹: 톱니파를 입 모양 필�
   env(g, t, vol, 0.04, len); o.connect(bp).connect(g).connect(buses.sfx); o.start(t); o.stop(t + len + 0.05);
 }
 export const sfx = {
+  angerHuff: () => {
+    for (const at of [0, .23]) {
+      noise(.17, 510, .15, at);
+      tone(142, .16, { type:'triangle', vol:.043, to:82, at });
+    }
+  },
   // 동네 이브 (6-D): 야옹 · 골골송 · 하악질 · 짧은 울음 / 망태할배 반응음
   meow: limited('meow', 1.2, () => meowAt(0, 560, 840, 0.45, 0.07)),
   purr: limited('purr', 1.6, () => { // 골골: 낮은 잡음을 1초에 25번 떨게

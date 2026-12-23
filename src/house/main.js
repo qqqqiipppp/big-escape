@@ -1,3 +1,5 @@
+import { makeAnger } from './anger.js';
+import { angerModel } from './anger-model.js';
 import { bedroom } from './bedroom.js';
 import { poseChaser } from '../art/motion.js';
 import { floorItem } from './pickups.js';
@@ -208,6 +210,9 @@ const npcs = await Promise.all(NPCS.map(async n => {
 }));
 
 // 길찾기와 모델 높이를 맞춘다.
+const anger = makeAnger(Wd, cfg.diff);
+const angerView = angerModel();
+scene.add(angerView.root);
 const chasers = makeChasers(Wd, arr.chasers, rnd, cfg.diff); // 난이도별 속도·감지 거리·포기 시간 (chase-tuning.js)
 await Promise.all(chasers.map(async c => {
   c.g = await actor(c.type === 'large' ? 'vicky' : 'american-roach', c.def.h);
@@ -360,7 +365,7 @@ function protectAfterUI() {
   invuln = Math.max(invuln, PROTECT.afterUI);
 }
 function takeHit(c) {
-  invuln = PROTECT.afterHit; afterHit(c, body); // 5초 동안 모든 추격자 피해 막음, 붙잡은 추격자는 걸어서 멀어짐
+  invuln = PROTECT.afterHit; if (c === anger) anger.backOff(); else afterHit(c, body); // 5초 동안 모든 추격자 피해 막음, 붙잡은 추격자는 걸어서 멀어짐
   if (game.shield) { hurt(game, 1); updateStatus(); return warn('쉴드가 막아 줬어요! 쉴드가 사라졌어요.', 2.4); }
   sfx.hit();
   const left = hurt(game, 1);
@@ -766,15 +771,24 @@ function frame(now) {
   // 추격자 · 피해 (창이 열린 동안은 감지·피해 없음, 닫은 뒤 잠깐 보호)
   if (startTime && !pausedAt && !game.escaped && game.hearts > 0) {
     const sheltered = ui.isOpen();
-    if (!wasSheltered && sheltered) backOff(chasers, body); // 문제·대화 창 열림 → 쫓던 추격자 물러남
+    if (!wasSheltered && sheltered) {
+      backOff(chasers, body);
+      if (anger.mode === 'chase' || (Math.abs(body.y-anger.y)<1 && Math.hypot(body.x-anger.x,body.z-anger.z)<3)) anger.backOff();
+    } // 문제·대화 창 열림 → 쫓던 추격자 물러남
     if (wasSheltered && !sheltered) protectAfterUI(); // 정답판처럼 closeUI를 거치지 않는 창도 포함
     wasSheltered = sheltered;
     if (active) {
       // PC 포인터 잠금이 돌아올 때까지 추격과 보호 시간은 멈춰 둠
       const room = roomAt(body.x, body.y, body.z);
       tickSoldiers(soldiers, dt);
+      const wasHot = anger.mode === 'chase';
+      const lastStomp = anger.stomp;
+      const angerHit = anger.step(body, dt, !!ride);
+      if (!wasHot && anger.mode === 'chase') { sfx.spotted(); sfx.angerHuff(); }
+      if (Math.abs(body.y-anger.y)<1 && Math.hypot(body.x-anger.x,body.z-anger.z)<4 &&
+          ((lastStomp>.27 && anger.stomp<=.27) || (lastStomp>0 && !anger.stomp))) sfx.footstep('wood',.65);
       const hit = stepChasers(chasers, { x: body.x, y: body.y, z: body.z, hidden: !!ride || room?.safe }, dt);
-      if (hit && invuln <= 0 && !ride && !room?.safe) takeHit(hit);
+      if ((hit || angerHit) && invuln <= 0 && !ride && !room?.safe) takeHit(hit || anger);
       else invuln = Math.max(0, invuln - dt);
     }
     guardHud(invuln); // 붙잡힌 뒤·문제 창 닫은 뒤 보호 표시
@@ -786,6 +800,8 @@ function frame(now) {
     n.g.rotation.y = Math.atan2(body.x-n.g.position.x, body.z-n.g.position.z);
   }
 
+  angerView.pose(anger, active ? dt : 0, camera.position.y < LEVELS.U - .85 ? Infinity :
+    Math.hypot(camera.position.x-anger.x,camera.position.z-anger.z));
   updateMotionStates(active ? dt : 0);
   walkDog(active ? dt : 0,getMotionState(dog));
   for (const c of chasers) {
@@ -845,7 +861,7 @@ function frame(now) {
   if (warnT > 0 && (warnT -= dt) <= 0) warnEl.style.opacity = 0;
   sound.update({
     phase: !startTime ? 'idle' : game.escaped || game.hearts <= 0 ? 'ended' : pausedAt ? 'paused' : 'play',
-    ui: ui.isOpen(), chase: chasers.some(c => c.mode === 'chase'),
+    ui: ui.isOpen(), chase: anger.mode === 'chase' || chasers.some(c => c.mode === 'chase'),
     listener: { x: body.x, y: body.y + 0.2, z: body.z, yaw: camera.rotation.y, room: roomAt(body.x, body.y, body.z)?.id },
   });
   if (startTime && (mapT -= dt) <= 0) {
@@ -861,7 +877,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 const NORENDER = params.has('debug') && params.has('norender');
-if (params.has('debug')) window.__h = { gadgets, dog, scene, renderer, game, body, Wd, chasers, npcs, arr, soldiers, soldierStudy, soldierVisual, useToySoldiers, investigate, petDoor, rideStart, useContext, interact, tilt, get ride() { return ride; }, camera, lean, keys, setLook, session };
+if (params.has('debug')) window.__h = { anger, angerView, gadgets, dog, scene, renderer, game, body, Wd, chasers, npcs, arr, soldiers, soldierStudy, soldierVisual, useToySoldiers, investigate, petDoor, rideStart, useContext, interact, tilt, get ride() { return ride; }, camera, lean, keys, setLook, session };
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 resize();
