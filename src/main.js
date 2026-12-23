@@ -3,6 +3,7 @@ import {walls,polish} from './interiors.js';
 import * as THREE from 'three';
 import { makePainting, makePlanter } from './gallery.js';
 import { addAtticExhibits } from './attic-exhibits.js';
+import { addOgamdoWall } from './attic-ogamdo.js';
 import { loadPieta } from './pieta-exhibit.js';
 import { makeExhibitStudy, makeTeacherDiary } from './attic-safe-study.js';
 import { safeWallGeometry } from './mona-safe.js';
@@ -800,7 +801,11 @@ let exhibits;
   if (exhibits.spot) avoid.push(exhibits.spot);
   if (exhibits.pumpkinSpot) avoid.push(exhibits.pumpkinSpot);
   if (exhibits.pietaSpot) avoid.push(exhibits.pietaSpot);
-  dressCorridor(scene, lv, CELL, WALL_H, roomWall, [...avoid, ...exhibits.displays], seed);
+  // The original poem is a non-interactive brush inscription. Select its wall
+  // after the existing paintings and sculptures so their locations stay intact.
+  const occupied = [...avoid, ...exhibits.displays];
+  exhibits.ogamdo = addOgamdoWall({ scene, lv, cell: CELL, cells: cr.cells, roomWall, avoid: occupied, roofY, seed });
+  dressCorridor(scene, lv, CELL, WALL_H, roomWall, [...occupied, ...(exhibits.ogamdo?.faces || [])], seed);
 }
 
 // ---------- 진행 상태 표시 ----------
