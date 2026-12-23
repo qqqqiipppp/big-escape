@@ -106,7 +106,7 @@ export function makeBully() {
     L.up.rotation.set(.32, 0, -.62); L.low.rotation.set(-1.28, 0, .95); L.h.rotation.set(.2, .5, .1); Rr.up.rotation.set(-.28 - .05 * h, 0, .2); Rr.low.rotation.set(-1.32 + .14 * h, -.25, .12); Rr.h.rotation.set(-.15, Math.PI * .92, 0); // 한 손은 허리, 한 손은 동전
     if (walk > .001) stride();
     head.rotation.set(.05 + .1 * h * -.6, -.16 + .12 * Math.sin(t * .7), .07); root.updateMatrixWorld(true); at.set(0, -.062, -.034); Rr.h.localToWorld(at); root.worldToLocal(at); coin.position.set(at.x, at.y + .012 + h * .3, at.z); coin.rotation.x = air < 1 ? air * 19 : 0;
-    const g = (t * .21) % 1, r = g < .7 ? .012 + .05 * (g / .7) ** 1.4 : g < .73 ? .066 : .009; gum.scale.setScalar(r); gum.position.z = .158 + r * .85;
+    const g = .5 - .5 * Math.cos(t * Math.PI * 2 / 2.6), r = .01 + .062 * g; gum.scale.setScalar(r); gum.position.z = .158 + r * .85; gum.material.opacity = .96 - .22 * g; // 2.6초마다 부풀었다 작아짐: 커질수록 얇고 비침
   }
   pose(0); root.tick = (dt, v = 0) => { walk += ((v ? 1 : 0) - walk) * Math.min(1, dt * 9); step += v * dt * 4.6; pose(dt); };
   return root;
