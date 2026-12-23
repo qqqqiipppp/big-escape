@@ -1,5 +1,5 @@
 # 쌓기나무 그림과 계산 (6-2 공간과 입체). H = {(x, y): 층수}, x는 오른쪽, y는 뒤쪽
-import itertools
+import itertools, math
 import fig
 from fig import INK
 
@@ -71,3 +71,17 @@ def sheet(name, panels, w, h, per=None, gap=False):  # panels: [(제목, 칸)]. 
         body += draw(x + (cw - pw * u) / 2, y + head + (ch - head - 8 + ph * u) / 2 - 4, u)
     if gap: body.append(fig._line((cw, 24), (cw, h - 24), 3, '#b9a27c', '8 8'))
     return fig._save(name, body, w, h)
+
+# ---------- 다른 단원에서 같이 쓰는 그림 칸
+def spin(part):  # 회전판: 위에서부터 시계 방향으로 part만큼 빨간색
+    def draw(x, y, u):
+        r = u * .96; cx, cy = x + u, y - u; a = 2 * math.pi * part; px, py = cx + r * math.sin(a), cy - r * math.cos(a)
+        out = [f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="#fffdf6" stroke="{INK}" stroke-width="3"/>']
+        if part: out.append(f'<path d="M{cx:.1f},{cy:.1f} L{cx:.1f},{cy - r:.1f} A{r:.1f},{r:.1f} 0 {int(part > .5)},1 {px:.1f},{py:.1f} Z" fill="#dd5a49" stroke="{INK}" stroke-width="3"/>')
+        return out + [_poly([(cx - 5, cy), (cx + 5, cy), (cx + 5, cy - r * .5), (cx + 11, cy - r * .5), (cx, cy - r * .72), (cx - 11, cy - r * .5), (cx - 5, cy - r * .5)], INK), f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="9" fill="{INK}"/>']
+    return 2, 2, draw
+def cylnet(circles, w=3.14, h=1.4, r=.5):  # 원기둥 전개도: circles = [(가로 자리, 1 위쪽 | -1 아래쪽)]
+    def draw(x, y, u):
+        top, bot = y - (2 * r + h) * u, y - 2 * r * u
+        return [_poly([(x, bot), (x + w * u, bot), (x + w * u, top), (x, top)], CELL)] + [f'<circle cx="{x + cx * u:.1f}" cy="{(top - r * u) if s > 0 else (bot + r * u):.1f}" r="{r * u:.1f}" fill="{CELL}" stroke="{INK}" stroke-width="3"/>' for cx, s in circles]
+    return w, h + 4 * r, draw

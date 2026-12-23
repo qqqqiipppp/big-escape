@@ -26,6 +26,9 @@ def C(q, right, wrongs, ex, lv, hint=None):  # 보기는 문제마다 정해진 
     if hint: d['hint'] = hint
     return d
 
+def abcd(q, right, ex, lv):  # 그림 속 가~라 가운데 고르기 (right: 0~3)
+    return {'type': 'choice', 'q': q, 'options': list('가나다라'), 'answer': right, 'explain': ex, 'lv': lv}
+
 def O(q, ordered, ex, lv, hint=None):  # ordered: 정답 순서대로 쓴 항목 → 섞어서 보여 줌
     items = list(ordered); _rng(q).shuffle(items)
     if items == list(ordered): items = items[1:] + items[:1]

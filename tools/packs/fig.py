@@ -1,6 +1,6 @@
 # 문제 그림(SVG) 만들기: 도형·측정 문제에 쓰는 간단한 그림. 문제 창에서 약 230×150px로 보임.
 # 표시 크기는 그린 크기의 0.65배. 모든 그림은 assets/q/<이름>.svg 로 저장하고 경로를 돌려줌.
-import math, pathlib
+import math, pathlib, re
 _ROOT = pathlib.Path(__file__).parents[2]
 W_, H_ = 460, 300          # 그리는 좌표 크기 (표시는 절반 크기)
 INK, ARC, UNK, FILL = '#3a2a1c', '#c0392b', '#1f5fa8', '#fff6e0'
@@ -24,6 +24,11 @@ def _line(a, b, wd=4, col=INK, dash=None):
     return f'<line x1="{a[0]:.1f}" y1="{a[1]:.1f}" x2="{b[0]:.1f}" y2="{b[1]:.1f}" stroke="{col}" stroke-width="{wd}" stroke-linecap="round"{d}/>'
 
 def _text(p, t, size=26, col=INK, weight='bold'):
+    m = re.fullmatch(r'(?:(\d+)[과와] )?(\d+)분의 (\d+)(.*)', t)
+    if m:  # 분수는 세로로
+        w, b, n, u = m.groups(); g = size * .62; fw = g * max(len(b), len(n)) + 6; ww = g * len(w or '') + (4 if w else 0); x = p[0] - (ww + fw + g * len(u)) / 2
+        return (_text((x + ww / 2, p[1]), w, size, col, weight) if w else '') + _text((x + ww + fw / 2, p[1] - size * .55), n, size, col, weight) + _line((x + ww, p[1]), (x + ww + fw, p[1]), 2.5, col) \
+            + _text((x + ww + fw / 2, p[1] + size * .6), b, size, col, weight) + _text((x + ww + fw + g * len(u) / 2, p[1]), u.strip(), size, col, weight)
     return f'<text x="{p[0]:.1f}" y="{p[1]:.1f}" font-size="{size}" font-weight="{weight}" fill="{col}" text-anchor="middle" dominant-baseline="central">{t}</text>'
 
 def _ang(p, q):  # p에서 q를 향하는 방향(화면 좌표, 도)

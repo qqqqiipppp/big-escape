@@ -1,5 +1,6 @@
 // 창 UI (docs/design/04-ui.md): 1280×800 기준 800×624 창
 // 공통 틀: 제목 + 닫기 / 구분선 / 문제 글 / 조작 영역 / 피드백 줄 / 아래 줄(정답판 · 주 버튼)
+import { setMath } from './fraction.js';
 import { LETTERS, answerText, clues } from './game.js';
 import { sfx } from './sound.js';
 import { isCorrect } from './questions.js';
@@ -24,7 +25,7 @@ export function close() {
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
+  if (text != null) setMath(e, text);
   return e;
 }
 
@@ -60,7 +61,7 @@ function frame(title, onClose, { board = true, step = null } = {}) {
 
 const feedback = (fb, ok, text) => {
   fb.className = `fb ${ok ? 'yes' : 'no'}`;
-  fb.textContent = `${ok ? '✓' : '×'} ${text}`;
+  setMath(fb, `${ok ? '✓' : '×'} ${text}`);
   ok ? sfx.right() : sfx.wrong();
   if (!ok) { fb.classList.remove('shake'); void fb.offsetWidth; fb.classList.add('shake'); }
 };
